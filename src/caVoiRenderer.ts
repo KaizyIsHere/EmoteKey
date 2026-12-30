@@ -1,0 +1,326 @@
+import mo from './assets/ca-voi/ca_voi_mo.webp';
+import nham from './assets/ca-voi/ca_voi_nham.webp';
+import cuoi from './assets/ca-voi/ca_voi_cuoi.webp';
+import truoc from './assets/ca-voi/ca_voi_truoc.webp';
+import dongtu from './assets/ca-voi/ca_voi_dongtu.webp';
+import hocmat from './assets/ca-voi/ca_voi_hocmat.webp';
+import tocL from './assets/ca-voi/ca_voi_tocL.webp';
+import tocR from './assets/ca-voi/ca_voi_tocR.webp';
+import chom from './assets/ca-voi/ca_voi_chom.webp';
+import duoi from './assets/ca-voi/ca_voi_duoi.webp';
+import { KeiRenderer } from './keiRenderer';
+import type { DaFeiYuLayout } from './dafeiyuRenderer';
+
+const TAIL_DX = 9;
+const TAIL_DY = -27;
+export const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+
+/**
+ * Co ca voi (Bigfish), hinh cat boi scripts/tach_ca_voi.py. Ghi cong va giay phep: xem NOTICE.txt.
+ * Ke thua nhip go / lo xo / anh mat cua Kei; rieng toc dai, duoi ca, dong tu va tay ao la cua nhan vat nay.
+ */
+export class CaVoiRenderer extends KeiRenderer {
+  protected override readonly anchors: KeiRenderer['anchors'] = {
+    shL: [0.402, 0.662],
+    shR: [0.606, 0.662],
+    eye: [0.505, 0.507],
+    crown: [0.505, 0.115],
+    head: [0.505, 0.4],
+    fishCrown: [0.505, 0.17],
+  };
+  protected override readonly face: KeiRenderer['face'] = {
+    coverL: [0.396, 0.515],
+    coverR: [0.614, 0.515],
+    cheekL: 0.365,
+    cheekR: 0.645,
+    cheekY: 0.565,
+    chin: [0.56, 0.61],
+  };
+  protected override readonly armExtra: number = 22;
+  /** Toc dai xoa hai ben ban phim nen khong cat ngang o mep tren. */
+  protected override readonly clipLine: number = 0.3;
+  protected readonly sources: Record<'mo' | 'nham' | 'cuoi' | 'truoc' | 'hocmat', string> & { layers: Record<string, string> } = {
+    mo, nham, cuoi, truoc, hocmat, layers: { tocL, tocR, chom, duoi, dongtu },
+  };
+  protected readonly ink: string = '#17182f';
+  protected readonly mouth = { x: 112.6, y: 158, tilt: 0, scale: 1 };
+  /** Tam hai dong tu va vach chia trai/phai (toa do sprite 224x278). */
+  protected readonly eyes: { readonly L: readonly [number, number]; readonly R: readonly [number, number]; readonly split: number } = {
+    L: [88.8, 141], R: [137.6, 141], split: 114,
+  };
+  private layers: Record<string, HTMLImageElement> | null = null;
+  private loaded = false;
+  private blank: HTMLImageElement | null = null;
+
+  protected override metrics(layout: DaFeiYuLayout) {
+    const m = super.metrics(layout);
+    // Vai cao hon Kei: ngoi thap xuong sau ban phim de tay voi toi phim.
+    // Cam chuot: nghieng it hon Kei, neu khong vay loi ra ngoai mep trai ban phim.
+    return { ...m, baseCharY: m.baseCharY + 14, typingShiftAmp: m.typingShiftAmp + 5, mouseShiftTyping: m.mouseShiftTyping + 26, mouseShiftIdle: m.mouseShiftIdle + 26 };
+  }
+
+  protected override ensureSprites() {
+    if (!this.sprites) {
+      const mk = (src: string) => Object.assign(new Image(), { decoding: 'async', src });
+      const idle = mk(this.sources.mo);
+      this.sprites = { idle, blink: mk(this.sources.nham), shy: idle, happy: mk(this.sources.cuoi) };
+      this.frontImg = mk(this.sources.truoc);
+      this.eyeMaskImg = mk(this.sources.hocmat);
+      this.layers = Object.fromEntries(Object.entries(this.sources.layers).map(([k, src]) => [k, mk(src)]));
+    }
+    // Chua du lop thi chua ve gi, tranh luc mo app thieu dong tu hoac thieu toc.
+    if (!this.ready()) {
+      const b = (this.blank ??= new Image());
+      return { idle: b, blink: b, shy: b, happy: b };
+    }
+    return this.sprites;
+  }
+
+  protected override ready(): boolean {
+    if (this.loaded) return true;
+    if (!this.sprites || !this.layers || !this.frontImg || !this.eyeMaskImg) return false;
+    const all = [...Object.values(this.sprites), ...Object.values(this.layers), this.frontImg, this.eyeMaskImg];
+    this.loaded = all.every((img) => img.complete && img.naturalWidth > 0);
+    return this.loaded;
+  }
+
+  public override releaseSprites(): void {
+    super.releaseSprites();
+    this.layers = null;
+    this.loaded = false;
+  }
+
+  protected override drawBackHair(ctx: CanvasRenderingContext2D): void {
+    const wag = Math.sin(this.tail.wagPhaseX);
+    const sway = Math.sin(this.tail.wagPhaseY * 0.5) * 0.008;
+    const bits = [
+      ['tocL', 52, 150, clamp(this.hairAng * 0.42 + this.hit * 0.03 + sway, 0.1)],
+      ['tocR', 174, 150, clamp(this.hairAng * 0.42 - this.hit * 0.03 + sway, 0.1)],
+      ['chom', 112.6, 34, clamp(this.hairAng * 1.3 + sway * 2, 0.24)],
+      ['duoi', 126, 254, clamp(wag * (0.05 + this.typingHeat * 0.05) + this.tail.phase * 0.1 - this.hairAng * 0.3, 0.15)],
+    ] as const;
+    for (const [name, px, py, ang] of bits) {
+      // Nang duoi len khoi ban phim
+      this.drawLayer(ctx, name, px, py, ang, name === 'duoi' ? TAIL_DX : 0, name === 'duoi' ? TAIL_DY : 0);
+    }
+  }
+
+  /** Ve mot lop roi, xoay quanh (px, py). */
+  protected drawLayer(ctx: CanvasRenderingContext2D, name: string, px: number, py: number, ang: number, dx = 0, dy = 0): void {
+    const img = this.layers?.[name];
+    if (!img?.complete || img.naturalWidth <= 0) return;
+    ctx.save();
+    ctx.translate(px + dx, py + dy);
+    ctx.rotate(ang);
+    ctx.drawImage(img, -px, -py, 224, 278);
+    ctx.restore();
+  }
+
+  protected override drawExpression(
+    ctx: CanvasRenderingContext2D,
+    mood: 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy' | 'think',
+  ): void {
+    const { x, y, tilt, scale } = this.mouth;
+    const h = this.hit;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(scale, scale);
+    ctx.translate(-x, -y);
+    ctx.strokeStyle = '#5a2f42';
+    ctx.lineWidth = 1.35;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    let open = 0;
+    let half = 4.5;
+    if (mood === 'laugh') {
+      open = 8.5 + h * 3;
+      half = 7;
+    } else if (mood === 'joy') {
+      open = 5 + h * 4;
+      half = 5.6;
+    } else if (mood === 'pet') {
+      open = 4.2;
+      half = 5;
+    } else if (mood === 'type' && h > 0.25) {
+      open = 1.2 + h * 5;
+      half = 3.4;
+    }
+    ctx.beginPath();
+    if (open > 0) {
+      const top = y - 3.4;
+      ctx.moveTo(x - half, top);
+      ctx.quadraticCurveTo(x, top + 1.2, x + half, top);
+      ctx.bezierCurveTo(x + half, top + open * 1.25, x - half, top + open * 1.25, x - half, top);
+      ctx.closePath();
+      ctx.fillStyle = '#a8465e';
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#f59aa5';
+      ctx.beginPath();
+      ctx.ellipse(x, top + open, half * 0.7, open * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(x - half, top);
+      ctx.quadraticCurveTo(x, top + 1.2, x + half, top);
+      ctx.bezierCurveTo(x + half, top + open * 1.25, x - half, top + open * 1.25, x - half, top);
+    } else if (mood === 'shy' || mood === 'think') {
+      ctx.moveTo(x - 4, y);
+      ctx.quadraticCurveTo(x - 2, y - 2.4, x, y - 0.6);
+      ctx.quadraticCurveTo(x + 2, y + 1.2, x + 4, y - 0.8);
+    } else {
+      ctx.moveTo(x - 3.6, y - 1.6);
+      ctx.quadraticCurveTo(x, y + 1.6, x + 3.6, y - 1.6);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  protected override renderLiveEyes(ctx: CanvasRenderingContext2D, gazeX: number, gazeY: number, sparkle = false): void {
+    const mask = this.eyeMaskImg;
+    const iris = this.layers?.dongtu;
+    if (!mask?.complete || mask.naturalWidth <= 0 || !iris?.complete || iris.naturalWidth <= 0) return;
+    const c = (this.eyeCanvas ??= Object.assign(document.createElement('canvas'), { width: 672, height: 834 }));
+    const e = c.getContext('2d');
+    if (!e) return;
+    const gx = clamp(gazeX * 0.62, 2.8);
+    const gy = clamp(gazeY * 0.5, 1.8) - this.hit * 0.8;
+    const s = 1 + this.hit * 0.07;
+    e.setTransform(1, 0, 0, 1, 0, 0);
+    e.globalCompositeOperation = 'source-over';
+    e.clearRect(0, 0, 672, 834);
+    const { split } = this.eyes;
+    for (const [i, [ex, ey]] of [this.eyes.L, this.eyes.R].entries()) {
+      e.setTransform(3, 0, 0, 3, 0, 0);
+      e.save();
+      e.translate(ex + gx, ey + gy);
+      e.scale(s, s);
+      const x0 = i ? split : 0;
+      const w = i ? 224 - split : split;
+      e.drawImage(iris, x0 * 4, 0, w * 4, 1112, x0 - ex, -ey, w, 278);
+      if (sparkle) {
+        e.fillStyle = '#ffffff';
+        for (const [px, py, r] of [[0.5, -2.5, 5.6], [4.6, 4.6, 2.6]] as const) {
+          e.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            const q = (k % 2 ? 0.32 : 1) * r * (1 + this.hit * 0.25);
+            e.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q);
+          }
+          e.fill();
+        }
+      }
+      e.restore();
+    }
+    e.setTransform(3, 0, 0, 3, 0, 0);
+    e.globalCompositeOperation = 'destination-in';
+    e.drawImage(mask, 0, 0, 224, 278);
+    ctx.drawImage(c, 0, 0, 224, 278);
+  }
+
+  /** Tay ao xanh than, vien vang va dien ren trang o co tay. */
+  protected override drawSleeve(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    tx: number,
+    ty: number,
+    side: 'left' | 'right',
+    maxLen: number,
+  ): void {
+    if (!this.ready()) return;
+    const { ux, uy, len } = this.handPoint(sx, sy, tx, ty, maxLen);
+    const nx = -uy;
+    const ny = ux;
+    const wrist = Math.max(8, len - 11);
+    const wx = sx + ux * wrist;
+    const wy = sy + uy * wrist;
+    const r0 = 8;
+    const r1 = 11;
+    const bow = (side === 'left' ? 1 : -1) * Math.min(7, len * 0.09);
+    const mx = (sx + wx) * 0.5 + nx * bow;
+    const my = (sy + wy) * 0.5 + ny * bow;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = this.ink;
+    ctx.lineWidth = 2.6;
+    ctx.fillStyle = '#f7f3f7';
+    for (const k of [-1, 1, 0]) {
+      ctx.beginPath();
+      ctx.arc(wx + ux * 2 + nx * k * 7.6, wy + uy * 2 + ny * k * 7.6, 5.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(sx + nx * r0, sy + ny * r0);
+    ctx.quadraticCurveTo(mx + nx * 10, my + ny * 10, wx + nx * r1, wy + ny * r1);
+    ctx.lineTo(wx - nx * r1, wy - ny * r1);
+    ctx.quadraticCurveTo(mx - nx * 10, my - ny * 10, sx - nx * r0, sy - ny * r0);
+    ctx.arc(sx, sy, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx), true);
+    ctx.closePath();
+    ctx.fillStyle = '#383763';
+    ctx.fill();
+    ctx.stroke();
+    if (wrist > 26) {
+      const bx = wx - ux * 9;
+      const by = wy - uy * 9;
+      ctx.strokeStyle = '#e8d3b0';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(bx + nx * 9.2, by + ny * 9.2);
+      ctx.lineTo(bx - nx * 9.2, by - ny * 9.2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      for (const k of [-4.4, 4.4]) {
+        ctx.beginPath();
+        ctx.arc(wx - ux * 4.4 + nx * k, wy - uy * 4.4 + ny * k, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  protected override drawHand(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    tx: number,
+    ty: number,
+    side: 'left' | 'right',
+    squash: number,
+    maxLen: number,
+    scale = 1,
+  ): void {
+    if (!this.ready()) return;
+    const { px, py, uy } = this.handPoint(sx, sy, tx, ty, maxLen);
+    const inward = side === 'left' ? -1 : 1;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(uy < 0 ? Math.PI + inward * 0.2 : inward * 0.25);
+    ctx.scale(scale * (1 + squash * 0.14), scale * (1 - squash * 0.12));
+    ctx.fillStyle = '#fde9e0';
+    ctx.strokeStyle = this.ink;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(243, 170, 160, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 5.4, 7, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    for (const x of [-3.3, 3.3]) {
+      ctx.moveTo(x, 5);
+      ctx.lineTo(x, 9.8);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}

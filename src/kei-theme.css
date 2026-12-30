@@ -1,0 +1,59 @@
+/* EmoteKey look: outline like the line art, star on switches and in the header. */
+body {
+  color-scheme: light;
+}
+
+.context-menu.floating-side-menu {
+  background: light-dark(#eef5fa, #10213f);
+  border: 2px solid light-dark(#547884, #5f86b4);
+  border-radius: 14px;
+}
+
+.floating-side-menu .menu-header-row {
+  background: light-dark(#cfe5f5, #223d6b);
+  margin: -7px -7px 8px;
+  padding: 7px 12px;
+  border-bottom: 2px solid light-dark(#547884, #5f86b4);
+  border-radius: 11px 11px 0 0;
+}
+
+.floating-side-menu #menu-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: light-dark(#2b4350, #ffffff);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.floating-side-menu #menu-header::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  background: url('./assets/star.webp') center / contain no-repeat;
+}
+
+.sys-acc-group,
+.sys-group > .menu-card,
+.menu-card {
+  background: light-dark(#ffffff, #1a3056);
+  border: 1.5px solid light-dark(rgba(84, 120, 132, 0.55), rgba(150, 190, 226, 0.4));
+  border-radius: 11px;
+}
+
+.sys-acc-group .sys-acc-item {
+  background: transparent;
+}
+
+.toggle-track {
+  background: light-dark(rgba(84, 120, 132, 0.28), rgba(150, 190, 226, 0.25));
+  border-color: light-dark(rgba(84, 120, 132, 0.6), rgba(150, 190, 226, 0.6));
+}
+
+.toggle-thumb {
+  background: #ffffff;
+}
+
+[aria-checked='true'] > .toggle-track > .toggle-thumb {
+  background: #ffffff url('./assets/star.webp') center / 88% no-repeat;
+}

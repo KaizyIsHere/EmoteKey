@@ -1,0 +1,47 @@
+EMOTEKEY, by Kaizy
+Phát triển từ KuroCat (https://github.com/qianyiai/KuroCat), giấy phép MIT.
+Copyright (c) 2026 KuroCat Contributors. Toàn văn giấy phép: xem LICENSE.txt.
+
+NHÂN VẬT
+- Rùa: dựa trên emoji rùa (U+1F422) của Google Noto Emoji, Copyright 2013 Google, Inc.,
+  giấy phép Apache 2.0 https://github.com/googlefonts/noto-emoji
+  Đã sửa đổi: Kaizy vẽ lại thành các lớp rời, thêm biểu cảm và chuyển động.
+  Toàn văn giấy phép: xem LICENSE-APACHE-2.0.txt.
+- Mèo (6 màu lông): nhân vật gốc của KuroCat, giấy phép MIT.
+- Cá voi (鲸鱼娘 / Bigfish): hình cộng đồng, KHÔNG theo giấy phép MIT của app.
+  Thiết kế gốc: @上善无形 (https://space.bilibili.com/4456176)
+  Bản hầu gái cá voi: @ZipZipPipe (https://space.bilibili.com/4168597)
+  Tham chiếu: https://github.com/PC2005-cloud/dsh-pet
+  Giấy phép: CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/
+  Đã sửa đổi: Kaizy tách thành các lớp rời, vẽ thêm mắt nhắm, mắt cười, miệng, tay và chuyển động.
+  Các lớp hình đã sửa cũng theo CC BY-NC-SA 4.0: ghi công, không dùng cho mục đích thương mại,
+  chia sẻ lại cùng giấy phép. Chưa xác định được người vẽ bức hình cụ thể đã dùng;
+  nếu bạn là tác giả, hãy liên hệ Kaizy để được ghi tên hoặc gỡ hình.
+- Claude (Claude娘): nhân vật fan KHÔNG chính thức, hình cộng đồng, KHÔNG theo giấy phép MIT của app.
+  "Claude" là nhãn hiệu của Anthropic. App này không do Anthropic làm, bảo trợ hay liên kết.
+  Thiết kế nhân vật: cộng đồng, được ghi là của @ZipZipPipe (Bilibili)
+  Hình: CrossPet, vẽ lại có dùng công cụ AI https://github.com/lokicorvus/crosspet
+  Giấy phép: CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/
+  Đã sửa đổi: Kaizy tách thành các lớp rời, bỏ quyển sách, vẽ thêm mắt cười, miệng, tay và chuyển động.
+  Các lớp hình đã sửa cũng theo CC BY-NC-SA 4.0.
+
+ÂM THANH & NHẠC
+- Tiếng piano: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0
+  https://creativecommons.org/licenses/by/3.0/ (đã cắt, lọc và cân âm lượng)
+  https://archive.org/details/SalamanderGrandPianoV3
+- Nocturne Op.9 No.2 (Chopin) và Liebestraum No.3 (Liszt): bộ dữ liệu ATEPP,
+  Zhang et al., ISMIR 2022, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+  (đã chuyển định dạng) https://github.com/BetsyTang/ATEPP
+- Các bản cổ điển khác: Mutopia Project và kho phạm vi công cộng / CC0.
+- Tiếng gõ phím (13 loại switch): kbsim, Thomas Lai, giấy phép MIT
+  https://github.com/tplai/kbsim (chỉ chỉnh âm lượng khi phát)
+- Tiếng click chuột: Kaizy cung cấp.
+
+--- Giấy phép kbsim (MIT) ---
+Copyright (c) Thomas Lai
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
