@@ -33,7 +33,7 @@ function art() {
   });
 }
 
-type Mood = 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy';
+type Mood = 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy' | 'scared' | 'angry';
 
 export class RuaRenderer extends KeiRenderer {
   protected override readonly anchors: KeiRenderer['anchors'] = {
@@ -53,6 +53,18 @@ export class RuaRenderer extends KeiRenderer {
     const want = layout.mouseBtnX + (186 - 4) * k + 24 - m.charX;
     const shift = Math.max(-130, Math.min(52, want));
     return { ...m, typingShiftAmp: m.typingShiftAmp + 24, mouseShiftTyping: shift, mouseShiftIdle: shift };
+  }
+
+  // Toa do hinh art
+  protected override readonly marks: KeiRenderer['marks'] = {
+    lines: [[20, 66, -2, 96], [-8, 146, -10, 182], [96, 40, 112, 10]],
+    veins: [[142, 78, 27, 0.35, 0]],
+  };
+  protected override readonly veinInks: KeiRenderer['veinInks'] = [[0.66, '#ffffff'], [0.46, '#c81e23'], [0.28, '#ff636c']];
+
+  // Chan rua khong nam lai duoc nen khong co tay len
+  protected override fists(): null {
+    return null;
   }
 
   protected override centerOffsetX(layout: DaFeiYuLayout): number {
@@ -158,7 +170,8 @@ export class RuaRenderer extends KeiRenderer {
     ctx.save();
     ctx.translate(140, 206);
     ctx.rotate(-lag * 0.35 + (shy ? -0.1 : 0) + this.eyeGazeX * 0.004);
-    ctx.translate(-140, -206 + this.hit * 3.5);
+    // So thi rut co lai phia mai, tuc thi chom dau toi
+    ctx.translate(-140 + this.fear * 13 - this.rage * 7, -206 + this.hit * 3.5 - this.fear * 2);
     if (faceOnly) {
       // Chi tu cam tro len: phan co ben duoi de lo chan truoc va chuot
       ctx.beginPath();
@@ -203,6 +216,43 @@ export class RuaRenderer extends KeiRenderer {
         ctx.moveTo(ex - 12, y + 5);
         ctx.quadraticCurveTo(ex, y - 12, ex + 12, y + 5);
         ctx.stroke();
+      } else if (mood === 'scared') {
+        const j = Math.sin(performance.now() * 0.09 + d) * 1.2;
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.ellipse(ex, y, 15, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.beginPath();
+        ctx.arc(ex + j, y + 1, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.lineWidth = 6;
+        ctx.moveTo(ex + d * 13, y - 23);
+        ctx.quadraticCurveTo(ex, y - 32, ex - d * 10, y - 34);
+        ctx.stroke();
+        ctx.restore();
+      } else if (mood === 'angry') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(ex + d * 24, y - 15);
+        ctx.lineTo(ex - d * 20, y - 1);
+        ctx.lineTo(ex - d * 20, y + 30);
+        ctx.lineTo(ex + d * 24, y + 30);
+        ctx.closePath();
+        ctx.clip();
+        ctx.fillStyle = C.ink;
+        ctx.beginPath();
+        ctx.ellipse(ex, y + 1, 14, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(ex + d * 17, y - 19);
+        ctx.lineTo(ex - d * 14, y - 7);
+        ctx.stroke();
       } else if (blink || mood === 'shy') {
         ctx.moveTo(ex - 12, y);
         ctx.quadraticCurveTo(ex, y + 10, ex + 12, y);
@@ -224,8 +274,38 @@ export class RuaRenderer extends KeiRenderer {
       open = 3 + h * 9;
       half = 13;
     }
+    const say = this.voiceMouth(26, 13, 21);
+    if (say) ({ open, half } = say);
     const my = y + 24;
-    if (open > 0) {
+    if (mood === 'scared') {
+      // Mieng luon song, run theo giong
+      const w = 17 + this.voice * 4;
+      const t = 13 + this.voice * 9;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x - w, my + 5);
+      ctx.quadraticCurveTo(x - w * 0.6, my - 3, x - w * 0.2, my + 3);
+      ctx.quadraticCurveTo(x + w * 0.2, my + 8, x + w * 0.55, my + 1);
+      ctx.quadraticCurveTo(x + w * 0.85, my - 1, x + w, my + 5);
+      ctx.bezierCurveTo(x + w, my + t * 1.4, x - w, my + t * 1.4, x - w, my + 5);
+      ctx.closePath();
+      ctx.fillStyle = C.ink;
+      ctx.fill();
+      ctx.stroke();
+    } else if (mood === 'angry') {
+      const v = this.voice > 0.06 ? this.voice : 0;
+      ctx.lineWidth = v ? 5 : 9;
+      ctx.beginPath();
+      ctx.moveTo(x - 19, my + 12);
+      ctx.quadraticCurveTo(x, my - 9, x + 19, my + 12);
+      if (v) {
+        ctx.bezierCurveTo(x + 21, my + 16 + v * 17, x - 21, my + 16 + v * 17, x - 19, my + 12);
+        ctx.closePath();
+        ctx.fillStyle = C.ink;
+        ctx.fill();
+      }
+      ctx.stroke();
+    } else if (open > 0) {
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(x - half, my);
@@ -258,6 +338,8 @@ export class RuaRenderer extends KeiRenderer {
 
   private moodNow(now: number, layout: DaFeiYuLayout): Mood {
     if (layout.privacyMode) return 'shy';
+    if (this.fear > 0.5) return 'scared';
+    if (this.rage > 0.5) return 'angry';
     if (layout.petEnergy > 0.25) return 'pet';
     if (this.moodTier === 2) return 'laugh';
     if (this.moodTier === 1) return 'joy';
@@ -266,7 +348,8 @@ export class RuaRenderer extends KeiRenderer {
 
   private toArt(ctx: CanvasRenderingContext2D, g: ReturnType<KeiRenderer['computeGeom']>): void {
     const k = (g.drawW / 262) * K;
-    ctx.translate(g.charCenterX, g.pivotY);
+    const now = performance.now();
+    ctx.translate(g.charCenterX + this.fear * 1.5 * Math.sin(now * 0.11) + this.rage * 0.7 * Math.sin(now * 0.08), g.pivotY);
     ctx.rotate(this.bodyTilt);
     ctx.scale(k * (1 + this.bodyBob * 0.03), k * (1 - this.bodyBob * 0.03));
     ctx.translate(-186, -250);
@@ -398,6 +481,7 @@ export class RuaRenderer extends KeiRenderer {
     ctx.save();
     this.toArt(ctx, g);
     this.paintHead(ctx, this.moodNow(now, layout), now < this.blinkUntil, true);
+    if (!layout.privacyMode && (this.fear > 0 || this.rage > 0)) this.drawFeelingMarks(ctx, now);
     ctx.restore();
     for (const p of this.particles) {
       ctx.save();

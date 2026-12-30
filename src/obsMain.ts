@@ -97,6 +97,7 @@ interface ObsAppSettings {
   keyboardLayout?: KeyboardLayoutId;
   trackpadEnabled?: boolean;
   whiteKeyboard?: boolean;
+  keyboardTheme?: string;
   keyboardOrientation?: KeyboardOrientation;
   tailKeyMode?: TailKeyMode;
   tailKeyIds?: string[];
@@ -1369,6 +1370,7 @@ function applyState(): void {
   engine.setTrackpad(currentSettings.trackpadEnabled === true);
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(layout, orient, currentSettings.whiteKeyboard === true);
+  engine.setKeyboardTheme(currentSettings.keyboardTheme);
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setRenderScale(overrideScale ?? 1.0);
   engine.setGameActive(gameActive || gpuEcoActive);
@@ -1736,6 +1738,15 @@ function connectStream(): void {
       engine3d?.setPrivacyMode(active);
       obsAgentCompanion.setPrivacyMode(active);
       syncObsNightLamp(false);
+    } catch {}
+  });
+
+  es.addEventListener('voice', (ev) => {
+    try {
+      const voice = JSON.parse((ev as MessageEvent).data);
+      const level = Number(voice?.level) || 0;
+      if (active3d && engine3d) engine3d.setVoiceLevel(level);
+      else engine.setVoiceLevel(level, voice?.tone);
     } catch {}
   });
 

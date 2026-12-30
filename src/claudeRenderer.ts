@@ -7,6 +7,7 @@ import hocmat from './assets/claude/claude_hocmat.webp';
 import tocL from './assets/claude/claude_tocL.webp';
 import tocR from './assets/claude/claude_tocR.webp';
 import tua from './assets/claude/claude_tua.webp';
+import may from './assets/claude/claude_may.webp';
 import type { KeiRenderer } from './keiRenderer';
 import { CaVoiRenderer, clamp } from './caVoiRenderer';
 
@@ -31,8 +32,11 @@ export class ClaudeRenderer extends CaVoiRenderer {
     cheekY: 0.526,
     chin: [0.545, 0.585],
   };
-  protected override readonly sources = { mo, nham, cuoi, truoc, hocmat, layers: { tocL, tocR, tua, dongtu } };
+  protected override readonly sources = { mo, nham, cuoi, truoc, hocmat, layers: { tocL, tocR, tua, dongtu, may } };
   protected override readonly ink: string = '#2a1414';
+  protected override readonly skin: string = '#fdeae1';
+  protected override readonly browInk: string = '#6a2814';
+  protected override readonly brows = { L: [82, 113], R: [127.5, 108.5] } as const;
   protected override readonly mouth = { x: 109.4, y: 149.6, tilt: -0.1, scale: 0.88 };
   protected override readonly eyes = { L: [88.7, 136.2], R: [131.8, 130.5], split: 110 } as const;
 

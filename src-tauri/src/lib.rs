@@ -37,6 +37,7 @@ mod tray;
 #[cfg(target_os = "macos")]
 mod trackpad;
 mod updater;
+mod voice;
 mod wardrobe;
 mod win_autostart;
 #[cfg(windows)]
@@ -2223,6 +2224,11 @@ fn get_mcp_config() -> String {
 }
 
 #[tauri::command]
+async fn list_mics() -> voice::MicList {
+    voice::list_mics()
+}
+
+#[tauri::command]
 fn copy_text_to_clipboard(text: String) -> Result<(), String> {
     skills_image::copy_text_to_system_clipboard(&text)
 }
@@ -2620,6 +2626,13 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         }
         tray::remember_visible_hud_mode(&patch.desktop_hud_mode);
         obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
+        voice::sync(
+            &app,
+            patch.voice_mouth_enabled,
+            patch.voice_sensitivity,
+            patch.voice_moods,
+            &patch.voice_mic,
+        );
 
         let next_hide_pet = should_hide_desktop_pet(&patch);
         if next_hide_pet != prev_hide_pet && !state.paused_guard.load(Ordering::Relaxed) {
@@ -8429,6 +8442,13 @@ pub fn reload_and_emit_all(app: &AppHandle) {
     input_hook::set_hud_hotkey(&disk_settings.hud_hotkey);
     tray::remember_visible_hud_mode(&disk_settings.desktop_hud_mode);
     obs::sync_obs_server(app, disk_settings.obs_enabled, disk_settings.obs_port);
+    voice::sync(
+        app,
+        disk_settings.voice_mouth_enabled,
+        disk_settings.voice_sensitivity,
+        disk_settings.voice_moods,
+        &disk_settings.voice_mic,
+    );
     if live_needs_sync
         || (disk_settings.live_capture_enabled && app.get_webview_window("live").is_none())
     {
@@ -14725,6 +14745,13 @@ pub fn run() {
             );
 
             obs::sync_obs_server(&handle, s.obs_enabled, s.obs_port);
+            voice::sync(
+                &handle,
+                s.voice_mouth_enabled,
+                s.voice_sensitivity,
+                s.voice_moods,
+                &s.voice_mic,
+            );
             if s.live_capture_enabled {
                 sync_live_capture_window(&handle, true, &s.keyboard_layout);
             }
@@ -15022,6 +15049,7 @@ pub fn run() {
             record_treat_fed,
             preview_scale,
             preview_opacity,
+            list_mics,
             preview_sound_volume,
             set_menu_open,
             set_tail_picker_bounds,

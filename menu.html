@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="zh-CN" class="menu-window-mode">
+<html lang="en-US" class="menu-window-mode">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EmoteKey Menu</title>
     <style>
+      /* Chu trong menu chi hien khi da dich xong (menuMain.ts them menu-ready); qua 2 giay thi van hien. */
+      html:not(.menu-ready) #context-menu > * {
+        visibility: hidden;
+        animation: menu-late-show 0s 2s forwards;
+      }
+      @keyframes menu-late-show {
+        to {
+          visibility: visible;
+        }
+      }
       #btn-visit-door-cycle[data-mode='match-scope'],
       #btn-visit-door-cycle[data-mode='match-scope']:hover,
       #btn-visit-door-cycle[data-mode='match-scope']:active,
@@ -118,9 +128,12 @@
       #character-seg .seg-btn { padding-inline: 9px; }
       #character-seg .seg-btn.hidden { display: none; }
       #cat-fur-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 10px 10px; }
+      #kb-theme-block { padding: 6px 0; }
+      #kb-theme-block.hidden { display: none; }
+      #kb-theme-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding-top: 6px; }
       #cat-fur-row.hidden { display: none; }
-      #cat-fur-row .breed-pill { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px; text-align: left; }
-      #cat-fur-row .breed-swatch { width: 10px; height: 10px; }
+      #cat-fur-row .breed-pill, #kb-theme-row .breed-pill { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px; text-align: left; }
+      #cat-fur-row .breed-swatch, #kb-theme-row .breed-swatch { width: 10px; height: 10px; }
     </style>
   </head>
   <body class="menu-window-body">
@@ -759,6 +772,48 @@
 
         <!-- Tab 2: Interact (2-Col Playable Modes Grid + Fishing/Treat Drawers + Input, Sound & Companion) -->
         <div class="tab-panel hidden" data-tab-panel="interact">
+          <section class="menu-card" id="voice-card">
+            <button class="toggle-row" data-action="toggle-voice" type="button" role="switch" aria-checked="false" id="sw-voice" data-i18n-title="menu.voice_mouth_hint">
+              <span class="toggle-label" data-i18n="menu.voice_mouth">Move mouth with my voice</span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+            <div class="collapsible-body hidden" id="voice-body">
+              <div class="setting-row">
+                <label class="setting-label" for="voice-mic" data-i18n="menu.voice_mic">Mic</label>
+                <div class="select-wrap" style="min-width:0;max-width:72%">
+                  <select class="lang-select" id="voice-mic" style="max-width:100%;text-overflow:ellipsis"></select>
+                  <svg class="select-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6"></path>
+                  </svg>
+                </div>
+              </div>
+              <div class="card-head">
+                <span class="card-title" data-i18n="menu.voice_sensitivity">Mic sensitivity</span>
+                <span class="scale-value-btn" id="voice-value">50%</span>
+              </div>
+              <div class="scale-slider-wrap">
+                <input type="range" id="voice-slider" class="scale-slider" min="0" max="100" step="5" value="50" data-i18n-aria="menu.voice_sensitivity" />
+              </div>
+              <div style="height:4px;margin:2px 0 8px;border-radius:2px;overflow:hidden;background:rgba(128,128,128,.25)" aria-hidden="true">
+                <div id="voice-meter-fill" style="height:100%;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .06s linear"></div>
+              </div>
+              <div class="setting-row" id="voice-moods-row">
+                <label class="setting-label" for="voice-moods" data-i18n="menu.voice_moods">Feelings from my voice</label>
+                <div class="select-wrap" style="flex:0 0 38%;min-width:0">
+                  <select class="lang-select" id="voice-moods">
+                    <option value="0" data-i18n="menu.voice_moods_off">Off</option>
+                    <option value="1" data-i18n="menu.voice_moods_few">Few</option>
+                    <option value="2" data-i18n="menu.voice_moods_many">Many</option>
+                  </select>
+                  <svg class="select-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6"></path>
+                  </svg>
+                </div>
+              </div>
+              <div class="live-guide-hint" style="display:none" id="voice-no-mic" data-i18n="menu.voice_no_mic">No microphone found.</div>
+              <div class="live-guide-hint" data-i18n="menu.voice_mouth_hint">Only measures loudness and pitch on this PC.</div>
+            </div>
+          </section>
           <div class="interact-visit-lock-toast hidden" id="interact-visit-lock-toast" role="status" aria-live="polite"></div>
           <!-- Hero 2-Column Interactive Modes Grid (scales cleanly when Piano lands!) -->
           <div class="interact-mode-grid" id="interact-mode-grid" role="group" aria-label="Interactive modes">
@@ -1854,6 +1909,22 @@
                     <button class="seg-btn" data-kblayout="98" data-i18n="menu.kb_98_short" type="button">98 键</button>
                     <button class="seg-btn" data-kblayout="108" data-i18n="menu.kb_108_short" type="button">108 键</button>
                     <button class="seg-btn" data-kblayout="macbook" data-i18n="menu.kb_macbook" type="button">MacBook</button>
+                  </div>
+
+                  <div id="kb-theme-block">
+                    <span class="setting-label" data-i18n="menu.kb_theme">Keycaps</span>
+                    <div id="kb-theme-row">
+                      <button class="breed-pill" data-kbtheme="classic" type="button"><span class="breed-swatch" style="background: #f4a524"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_classic"></span></button>
+                      <button class="breed-pill" data-kbtheme="night" type="button"><span class="breed-swatch" style="background: #17181d"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_night"></span></button>
+                      <button class="breed-pill" data-kbtheme="sakura" type="button"><span class="breed-swatch" style="background: #f3a9bf"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_sakura"></span></button>
+                      <button class="breed-pill" data-kbtheme="matcha" type="button"><span class="breed-swatch" style="background: #8fae74"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_matcha"></span></button>
+                      <button class="breed-pill" data-kbtheme="ocean" type="button"><span class="breed-swatch" style="background: #2c5f96"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_ocean"></span></button>
+                      <button class="breed-pill" data-kbtheme="lavender" type="button"><span class="breed-swatch" style="background: #8d7cc3"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_lavender"></span></button>
+                      <button class="breed-pill" data-kbtheme="retro" type="button"><span class="breed-swatch" style="background: #d9ceb6"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_retro"></span></button>
+                      <button class="breed-pill" data-kbtheme="typewriter" type="button"><span class="breed-swatch" style="background: linear-gradient(135deg,#26221f 55%,#d8b46a 55%)"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_typewriter"></span></button>
+                      <button class="breed-pill" data-kbtheme="rainbow" type="button"><span class="breed-swatch" style="background: linear-gradient(90deg,#ffc9c9,#fff0a8,#bdf5c9,#bfe0ff,#e3c9ff)"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_rainbow"></span></button>
+                      <button class="breed-pill" data-kbtheme="rgb" type="button"><span class="breed-swatch" style="background: linear-gradient(90deg,#ff4d6d,#ffb13d,#6bf178,#35d6ff,#ff5fd2)"></span><span class="breed-pill-label" data-i18n="menu.kb_theme_rgb"></span></button>
+                    </div>
                   </div>
 
                   <div class="setting-row hidden" data-mac-finish>

@@ -22,6 +22,33 @@ export default defineConfig({
       },
     },
     {
+      // Chu viet san trong menu.html la tieng Trung (goc KuroCat): thay bang tieng Anh, app dich tiep khi chay.
+      name: 'menu-default-english',
+      transformIndexHtml(html, ctx) {
+        if (!ctx.filename.endsWith('menu.html')) return html;
+        const en = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'locales/en-US.json'), 'utf8'));
+        const text = (key: string): string | null => {
+          const at = (full: string) => full.split('.').reduce((o, k) => o?.[k], en);
+          const v = at(key) ?? at(`${key}_windows`);
+          return typeof v === 'string' ? v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') : null;
+        };
+        return html.replace(/<[a-z][^<>]*\sdata-i18n[^<>]*>[^<]*/g, (part) => {
+          const end = part.indexOf('>') + 1;
+          let tag = part.slice(0, end);
+          for (const [data, attr] of [['title', 'title'], ['placeholder', 'placeholder'], ['aria', 'aria-label']]) {
+            const v = text(tag.match(new RegExp(`data-i18n-${data}="([^"]+)"`))?.[1] ?? '');
+            if (v !== null) tag = tag.replace(new RegExp(`(\\s${attr}=")[^"]*"`), (_, a) => `${a}${v}"`);
+          }
+          const body = text(tag.match(/\sdata-i18n="([^"]+)"/)?.[1] ?? '');
+          return tag + (body ?? part.slice(end));
+        })
+          // O khong gan ban dich ma co id thi menuMain.ts tu dien: de trong cho toi luc do.
+          .replace(/(<(?!option)[a-z][^<>]*\sid="[^<>]*>)([^<]*[\u4e00-\u9fff][^<]*)/g, (all, tag) =>
+            tag.includes('data-i18n=') ? all : tag,
+          );
+      },
+    },
+    {
       name: 'kei-exclude-modules',
       enforce: 'pre',
       load(id: string) {

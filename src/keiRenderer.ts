@@ -75,6 +75,8 @@ interface FloatingParticle {
  * Khac: khong duoi, tay ve theo net Kei, mat dong tu bang lop kei_eyemask.
  * Anh tao boi scripts/tach_kei.py.
  */
+export type VoiceTone = 'normal' | 'scream' | 'shout';
+
 export class KeiRenderer {
   /** Khop noi theo ti le 0-1 tren khung hinh; nhan vat khac ghi de. */
   protected readonly anchors: Record<'shL' | 'shR' | 'eye' | 'crown' | 'head' | 'fishCrown', [number, number]> = {
@@ -113,9 +115,20 @@ export class KeiRenderer {
   /** Nhip phim: bat len 1 moi lan bam roi tat dan, lai mieng / long may / mat. */
   protected hit = 0;
   protected hitSide = 0;
+  /** Mieng theo mic: voice = do mo hien tai (0..1), talk = dang trong mot luot noi. */
+  protected voice = 0;
+  protected talk = 0;
+  private voiceTarget = 0;
+  private voiceAt = -10000;
+  /** Cam xuc theo giong: het cao = so, quat to = tuc. Giu them mot luc sau khi im. */
+  protected fear = 0;
+  protected rage = 0;
+  private feeling: VoiceTone = 'normal';
+  private feelingUntil = -10000;
   protected hairAng = 0;
   protected hairVel = 0;
   protected frontImg: HTMLImageElement | null = null;
+  protected scaredImg: HTMLImageElement | null = null;
   protected eyeMaskImg: HTMLImageElement | null = null;
   protected eyeCanvas: HTMLCanvasElement | null = null;
 
@@ -220,6 +233,8 @@ export class KeiRenderer {
         shy: mk(keiImageUrl('idle')),
         happy: mk(keiImageUrl('laugh')),
       };
+      const scared = keiImageUrl('scared');
+      this.scaredImg = scared ? mk(scared) : null;
       this.frontImg = mk(keiImageUrl('front'));
       this.parts = { brow: mk(keiImageUrl('brow')), ahoge: mk(keiImageUrl('ahoge')), tuftL: mk(keiImageUrl('tuftL')), tuftR: mk(keiImageUrl('tuftR')) };
       this.eyeMaskImg = mk(keiImageUrl('eyemask'));
@@ -231,6 +246,7 @@ export class KeiRenderer {
     if (this.sprites) for (const img of Object.values(this.sprites)) img.src = '';
     this.sprites = null;
     this.frontImg = null;
+    this.scaredImg = null;
     this.parts = null;
     this.eyeMaskImg = null;
     this.eyeCanvas = null;
@@ -388,7 +404,41 @@ export class KeiRenderer {
     }
   }
 
+  public setVoiceLevel(level: number, tone: VoiceTone = 'normal'): void {
+    if (tone !== 'normal') {
+      if (this.feeling !== tone || performance.now() > this.feelingUntil) this.hairVel += tone === 'scream' ? 4 : -4;
+      this.feeling = tone;
+      this.feelingUntil = performance.now() + (tone === 'scream' ? 1500 : 1300);
+    }
+    // Am bat dau: nay nguoi + toc mot chut, noi cang to nay cang manh
+    const rise = level - this.voiceTarget;
+    if (rise > 0.2) {
+      this.bodyBob = Math.min(1.1, this.bodyBob + rise * 0.7);
+      this.hairVel += (Math.random() < 0.5 ? -1 : 1) * rise * 1.6;
+    }
+    this.voiceTarget = level;
+    this.voiceAt = performance.now();
+  }
+
+  /** Khau hinh khi noi; null = khong noi, dung mieng theo cam xuc. */
+  protected voiceMouth(maxOpen: number, minHalf: number, maxHalf: number): { open: number; half: number } | null {
+    if (this.talk < 0.12) return null;
+    const v = this.voice;
+    return { open: v > 0.06 ? maxOpen * (0.14 + v * 0.86) : 0, half: minHalf + (maxHalf - minHalf) * v };
+  }
+
   public update(dt: number, now: number, layout: DaFeiYuLayout): void {
+    const feels = (tone: VoiceTone) => (!layout.privacyMode && this.feeling === tone && now < this.feelingUntil ? 1 : 0);
+    const ease = (v: number, goal: number) => {
+      const next = v + (goal - v) * (1 - Math.exp(-(goal > v ? 30 : 9) * dt));
+      return next < 0.02 && goal === 0 ? 0 : next;
+    };
+    this.fear = ease(this.fear, feels('scream'));
+    this.rage = ease(this.rage, feels('shout'));
+    const voiceGoal = now - this.voiceAt < 350 ? this.voiceTarget : 0;
+    this.voice += (voiceGoal - this.voice) * (1 - Math.exp(-(voiceGoal > this.voice ? 38 : 20) * dt));
+    if (this.voice < 0.01) this.voice = 0;
+    this.talk = this.voice > 0.06 ? 1 : this.talk * Math.exp(-2.4 * dt);
     this.bodyBob *= Math.exp(-12 * dt);
     this.hit *= Math.exp(-7.5 * dt);
     if (this.hit < 0.01) this.hit = 0;
@@ -699,7 +749,7 @@ export class KeiRenderer {
     // 2c) Pure round chibi hand target & exponential smoothing (lives in update() so isAnimating() sees exact hand convergence)
     const shL = g.spritePointToWorld(...this.anchors.shL);
     const shR = g.spritePointToWorld(...this.anchors.shR);
-    const { lTargetX, lTargetY, rTargetX, rTargetY } = this.computeHandTargets(
+    let { lTargetX, lTargetY, rTargetX, rTargetY } = this.computeHandTargets(
       now,
       layout,
       g,
@@ -708,6 +758,13 @@ export class KeiRenderer {
       isHappy,
       mouseMode,
     );
+    // So / tuc: tay nao dang ranh thi co len, tay dang go hay cam chuot van lam viec
+    const fists = this.fists();
+    if (fists && !layout.privacyMode && !isHappy && !layout.gamepadActive) {
+      const busy = (h: HandState) => now - h.lastAt < 380 || h.heldVks.size > 0;
+      if (!mouseMode && !busy(this.leftHand)) ({ x: lTargetX, y: lTargetY } = g.spritePointToWorld(...fists.l));
+      if (!busy(this.rightHand)) ({ x: rTargetX, y: rTargetY } = g.spritePointToWorld(...fists.r));
+    }
     this.leftHandTargetX = lTargetX;
     this.leftHandTargetY = lTargetY;
     this.rightHandTargetX = rTargetX;
@@ -762,7 +819,7 @@ export class KeiRenderer {
     ) {
       return true;
     }
-    if (Math.abs(this.bodyDiveTarget - this.bodyDiveY) > 0.2 || this.bodyBob > 0.02 || this.hit > 0.02) {
+    if (Math.abs(this.bodyDiveTarget - this.bodyDiveY) > 0.2 || this.bodyBob > 0.02 || this.hit > 0.02 || this.voice > 0 || this.fear > 0 || this.rage > 0) {
       return true;
     }
     if (Math.abs(this.hairVel) > 0.03 || Math.abs(this.hairAng) > 0.006) {
@@ -923,6 +980,73 @@ export class KeiRenderer {
     }
   }
 
+  /** Cho dat hai nam tay khi so / tuc (ti le tren hinh); null = khong co kieu nay. */
+  protected fists(): { l: [number, number]; r: [number, number] } | null {
+    if (this.fear > 0.5) return { l: [0.385, 0.705], r: [0.615, 0.705] };
+    if (this.rage > 0.5) return { l: [0.31, 0.675], r: [0.69, 0.675] };
+    return null;
+  }
+
+  /** Vi tri net run [x0, y0, x1, y1] va gan do [x, y, ban kinh, goc, lech nhip]. */
+  protected readonly marks: {
+    readonly lines: readonly (readonly [number, number, number, number])[];
+    readonly veins: readonly (readonly [number, number, number, number, number])[];
+  } = {
+    lines: [[40, 72, 25, 102], [20, 150, 25, 184], [186, 74, 200, 104], [204, 150, 194, 184]],
+    veins: [[158, 94, 25, 0.35, 0], [50, 172, 14, -0.1, 1.6]],
+  };
+
+  protected readonly veinInks: readonly (readonly [number, string])[] = [[0.5, '#c81e23'], [0.3, '#ff636c']];
+
+  /** Net run den quanh nguoi khi so, dau gan do khi tuc (theo GIF Scared / Angry). Toa do 224x278. */
+  protected drawFeelingMarks(ctx: CanvasRenderingContext2D, now: number): void {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (this.fear > 0) {
+      ctx.globalAlpha = this.fear;
+      const flip = Math.floor(now / 70) % 2 ? 1 : -1;
+      for (const [x0, y0, x1, y1] of this.marks.lines) {
+        const nx = (y1 - y0) / 34;
+        const ny = -(x1 - x0) / 34;
+        ctx.beginPath();
+        for (let i = 0; i <= 12; i++) {
+          const u = i / 12;
+          const w = Math.sin(u * Math.PI * 3) * 3.4 * flip;
+          ctx.lineTo(x0 + (x1 - x0) * u + nx * w, y0 + (y1 - y0) * u + ny * w);
+        }
+        // Vien trang de van thay tren nen toi
+        for (const [w, color] of [[5, '#fff'], [2.6, '#111']] as const) {
+          ctx.lineWidth = w;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+      }
+    }
+    if (this.rage > 0) {
+      ctx.globalAlpha = Math.min(1, this.rage * 1.4);
+      for (const [x, y, r, spin, beat] of this.marks.veins) {
+        const s = r * this.rage * (1 + 0.1 * Math.sin(now * 0.014 + beat));
+        for (const [w, color] of this.veinInks) {
+          ctx.lineWidth = s * w;
+          ctx.strokeStyle = color;
+          for (let i = 0; i < 4; i++) {
+            const a = spin + (i * Math.PI) / 2;
+            const at = (f: number, side: number): [number, number] => [
+              x + (Math.cos(a) * f - Math.sin(a) * side) * s,
+              y + (Math.sin(a) * f + Math.cos(a) * side) * s,
+            ];
+            ctx.beginPath();
+            ctx.moveTo(...at(0.86, -0.4));
+            ctx.lineTo(...at(0.46, 0));
+            ctx.lineTo(...at(0.86, 0.4));
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /** Mieng + long may doi theo cam xuc va nhip bam. */
   protected drawExpression(
     ctx: CanvasRenderingContext2D,
@@ -953,7 +1077,22 @@ export class KeiRenderer {
       open = 1.5 + h * 6.5;
       half = 4.6;
     }
-    if (open > 0) {
+    const say = this.voiceMouth(13, 4.6, 8);
+    if (say) ({ open, half } = say);
+    if (this.fear > 0.5) {
+      // Mieng ha run hinh "w" up nguoc
+      const w = 4.6 + this.voice * 1.4;
+      const t = 6.5 + this.voice * 3.5;
+      for (const side of [-1, 1]) ctx.ellipse(x + side * w * 0.72, y + 5.5, w, t, side * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.rage > 0.5 && this.voice > 0.06) {
+      ctx.ellipse(x, y + 4.5, 5.2 + this.voice * 2, 5 + this.voice * 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.rage > 0.5) {
+      ctx.moveTo(x - 6, y + 3);
+      ctx.quadraticCurveTo(x, y - 4, x + 6, y + 3);
+      ctx.stroke();
+    } else if (open > 0) {
       const top = y - 3;
       ctx.moveTo(x - half, top);
       ctx.quadraticCurveTo(x, top + 1.6, x + half, top);
@@ -978,7 +1117,8 @@ export class KeiRenderer {
     if (!brow?.complete || brow.naturalWidth <= 0) return;
     const lift =
       mood === 'laugh' || mood === 'pet' ? -3.5 : mood === 'joy' ? -3 - h * 2.5 : mood === 'type' ? 1 - h * 4.5 : mood === 'think' ? 1 : 0;
-    const slant = mood === 'type' ? 0.13 * (1 - h) : mood === 'shy' ? -0.16 : mood === 'joy' || mood === 'laugh' ? -0.07 : 0;
+    const speakLift = this.voice * 2.4;
+    const slant = this.rage > 0.5 ? 0.3 : this.fear > 0.5 ? -0.14 : mood === 'type' ? 0.13 * (1 - h) : mood === 'shy' ? -0.16 : mood === 'joy' || mood === 'laugh' ? -0.07 : 0;
     for (const side of [-1, 1] as const) {
       const cx = 112 + side * 35.5;
       ctx.save();
@@ -986,7 +1126,7 @@ export class KeiRenderer {
       ctx.rect(side < 0 ? 50 : 112, 85, 62, 40);
       ctx.translate(cx, 105);
       ctx.rotate(-side * slant);
-      ctx.translate(-cx, -105 + lift);
+      ctx.translate(-cx, -105 + lift - speakLift);
       ctx.clip();
       ctx.drawImage(brow, 0, 0, 224, 278);
       ctx.restore();
@@ -1046,12 +1186,14 @@ export class KeiRenderer {
     let exprKey: 'idle' | 'blink' | 'shy' | 'happy' = 'idle';
     if (layout.privacyMode) exprKey = 'blink';
     else if (isHappy) exprKey = 'blink';
+    else if (this.rage > 0.5 || (this.fear > 0.5 && !this.scaredImg)) exprKey = 'idle';
     else if (this.moodTier === 2) exprKey = 'happy';
     else if (isBlinking) exprKey = 'blink';
     else if (this.moodTier === 1) exprKey = 'shy';
 
     const sprites = this.ensureSprites();
-    const img = sprites[exprKey] || sprites.idle;
+    const scared = this.fear > 0.5 && !layout.privacyMode && this.scaredImg?.naturalWidth ? this.scaredImg : null;
+    const img = scared ?? sprites[exprKey] ?? sprites.idle;
     const imgReady = img.complete && img.naturalWidth > 0;
     if (imgReady) {
       ctx.save();
@@ -1060,7 +1202,8 @@ export class KeiRenderer {
         ctx.rect(0, 0, layout.logicalW, layout.kbCenterY + layout.kbHeight * this.clipLine);
         ctx.clip();
       }
-      ctx.translate(g.charCenterX, g.pivotY);
+      const shake = this.fear * 1.5 * Math.sin(now * 0.11) + this.rage * 0.7 * Math.sin(now * 0.08);
+      ctx.translate(g.charCenterX + shake, g.pivotY);
       ctx.rotate(this.bodyTilt);
       ctx.scale(1 + this.bodyBob * 0.034, 1 - this.bodyBob * 0.034);
       ctx.save();
@@ -1091,11 +1234,18 @@ export class KeiRenderer {
       ctx.restore();
 
       // Live2D eye gaze toward mouse/keyboard when eyes are open
-      if (exprKey === 'idle' || exprKey === 'shy') {
+      if (!scared && (exprKey === 'idle' || exprKey === 'shy')) {
         ctx.save();
         ctx.translate(-g.drawW * 0.5, -g.drawH + g.pivotOff);
         ctx.scale(g.drawW / 224, g.drawH / 278);
         this.renderLiveEyes(ctx, this.eyeGazeX, this.eyeGazeY, exprKey === 'shy');
+        ctx.restore();
+      }
+      if (!layout.privacyMode && (this.fear > 0 || this.rage > 0)) {
+        ctx.save();
+        ctx.translate(-g.drawW * 0.5, -g.drawH + g.pivotOff);
+        ctx.scale(g.drawW / 224, g.drawH / 278);
+        this.drawFeelingMarks(ctx, now);
         ctx.restore();
       }
 

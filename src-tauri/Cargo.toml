@@ -1,6 +1,6 @@
 [package]
 name = "kuro-cat-pet"
-version = "5.2.7"
+version = "5.2.9"
 description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
 authors = ["Kevin Hao"]
 edition = "2021"
@@ -62,6 +62,7 @@ windows = { version = "0.58", features = [
   "Win32_System_Variant",
   "Win32_System_TaskScheduler",
   "Win32_UI_Accessibility",
+  "Win32_UI_Shell_PropertiesSystem",
 ] }
 webview2-com = "0.39"
 windows-core = "0.62"

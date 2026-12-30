@@ -2306,6 +2306,10 @@ export class KuroCatEngine3D {
   private tailYowlStartAt = -100;
   private tailYowlAmt = 0;
   private tailYowlWidth = 1;
+  /** Mouth opening driven by the microphone. */
+  private voiceOpen = 0;
+  private voiceTarget = 0;
+  private voiceAt = -10000;
   private duoPose: DuoChoreoPose | null = null;
 
   // Screen-edge peek mode (cat hides desk & lower torso off-edge, peeking ONLY its head & gripping paws!)
@@ -5105,6 +5109,8 @@ export class KuroCatEngine3D {
       this.chinAmt > 0.02 ||
       this.tailGlanceAmt > 0.02 ||
       this.tailYowlAmt > 0.02 ||
+      this.voiceTarget > 0 ||
+      this.voiceOpen > 0 ||
       this.tailRecoil > 0.02 ||
       this.teaserWandVisualActive ||
       this.skillPoseOverride !== null ||
@@ -7167,6 +7173,17 @@ export class KuroCatEngine3D {
       }
       this.popups.length = 0;
     }
+    this.wakeRendering();
+  }
+
+  /** Loudness of the user's voice, 0..1 (see voice.rs). */
+  public setVoiceLevel(level: number): void {
+    this.voiceTarget = Math.max(0, Math.min(1, level || 0));
+    this.voiceAt = performance.now();
+    if (this.voiceTarget <= 0) return;
+    this.lastInput = this.elapsed;
+    this.asleep = false;
+    this.idleAct = null;
     this.wakeRendering();
   }
 
@@ -11402,7 +11419,10 @@ export class KuroCatEngine3D {
     }
 
     // Sync 3D yawn & angry "老吴~" feline mouth
-    const effYowl = Math.max(this.tailYowlAmt, duo?.yowlMouth ?? 0);
+    if (performance.now() - this.voiceAt > 350) this.voiceTarget = 0;
+    this.voiceOpen += (this.voiceTarget * 0.8 - this.voiceOpen) * (1 - Math.exp(-28 * dt));
+    if (this.voiceOpen < 0.01) this.voiceOpen = 0;
+    const effYowl = Math.max(this.tailYowlAmt, duo?.yowlMouth ?? 0, this.voiceOpen);
     const mouthOpen = Math.max(this.yawnAmt, effYowl);
     if (mouthOpen > 0.04) {
       const y = Math.min(1, mouthOpen);

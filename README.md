@@ -10,6 +10,8 @@ Bạn nhỏ ngồi trên màn hình, gõ phím và bấm chuột theo bạn. Dà
 
 - 4 nhân vật: Rùa, Mèo (6 màu lông), Cá voi, Claude
 - 13 loại tiếng switch bàn phím cơ
+- 10 bộ phím, chuột đổi màu theo
+- Miệng cử động theo giọng nói; hét thì sợ, quát thì tức (mặc định tắt)
 - Tự nhắm mắt khi nhận ra ô mật khẩu; bấm `Alt+Shift+L` để nhắm mắt ngay
 - Nguồn trình duyệt nền trong suốt cho OBS
 - Hiện trạng thái của trợ lý AI như Claude Code, kèm mức đầy của phiên
@@ -21,6 +23,7 @@ Nhân vật cần biết bạn vừa bấm phím nào để cử động theo, k
 
 - Chữ bạn gõ không được lưu lại và không gửi đi.
 - App chỉ đếm số phím và số click theo giờ, lưu ở `%APPDATA%\emotekey\activity_stats.json` trên máy bạn.
+- Mic mặc định tắt. Khi bạn bật, app chỉ đo độ to và độ cao của giọng ngay trên máy, không ghi âm, không gửi đi (`src-tauri/src/voice.rs`).
 - Bản này tắt phần tự cập nhật và gửi thống kê của app gốc (`PHONE_HOME_DISABLED` trong `src-tauri/src/updater.rs`).
 - App chỉ mở cổng nội bộ `127.0.0.1` cho trạng thái AI và OBS. Khi bật nguồn OBS, người xem livestream thấy được phím bạn gõ.
 
@@ -58,6 +61,8 @@ A little friend that sits on your screen, typing and clicking along with you. Fr
 
 - 4 characters: Turtle, Cat (6 coats), Whale, Claude
 - 13 mechanical key switch sounds
+- 10 keycap sets with a matching mouse
+- Mouth moves with your voice; screams scare it, shouts make it angry (off by default)
 - Covers its eyes when it recognizes a password box; press `Alt+Shift+L` to cover them right away
 - Transparent browser source for OBS
 - Shows the status of AI assistants such as Claude Code, including how full the session is
@@ -69,6 +74,7 @@ The character needs to know which key you pressed so it can move with you, even 
 
 - What you type is not saved and not sent anywhere.
 - The app only counts keys and clicks per hour, in `%APPDATA%\emotekey\activity_stats.json` on your PC.
+- The microphone is off by default. When you turn it on, the app only measures loudness and pitch on your PC; nothing is recorded or sent (`src-tauri/src/voice.rs`).
 - This build turns off the original app's auto-update and statistics (`PHONE_HOME_DISABLED` in `src-tauri/src/updater.rs`).
 - The app only opens local `127.0.0.1` ports, for AI status and OBS. While the OBS source is on, your viewers can see the keys you type.
 

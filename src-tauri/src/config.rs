@@ -18,12 +18,24 @@ fn default_mcp_enabled() -> bool {
     false
 }
 
+fn default_voice_sensitivity() -> u8 {
+    50
+}
+
+fn default_voice_moods() -> u8 {
+    1
+}
+
 fn default_ask_bubble_enabled() -> bool {
     true
 }
 
 fn default_ui_theme() -> String {
     "light".to_string()
+}
+
+fn default_keyboard_theme() -> String {
+    "classic".to_string()
 }
 
 fn default_typing_sound_pack() -> String {
@@ -492,6 +504,8 @@ pub fn normalize_eye_gaze_mode(raw: &str) -> String {
 const KEI_PARTS: [&str; 9] = [
     "idle", "blink", "eyemask", "front", "laugh", "brow", "ahoge", "tuftL", "tuftR",
 ];
+/// Hinh them, thieu cung khong sao (thu muc Kei doi cu van dung duoc).
+const KEI_EXTRA_PARTS: [&str; 1] = ["scared"];
 const MAX_KEI_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
 
 fn is_complete_kei_dir(dir: &Path) -> bool {
@@ -518,7 +532,10 @@ pub fn has_kei() -> bool {
 }
 
 pub fn load_kei_image(part: &str) -> Option<Vec<u8>> {
-    let part = KEI_PARTS.iter().find(|p| **p == part)?;
+    let part = KEI_PARTS
+        .iter()
+        .chain(&KEI_EXTRA_PARTS)
+        .find(|p| **p == part)?;
     fs::read(kei_dir()?.join(format!("kei_{part}.webp"))).ok()
 }
 
@@ -795,12 +812,26 @@ pub struct AppSettings {
     /// from remote MCP mutation (#272).
     #[serde(default = "default_ask_bubble_enabled")]
     pub ask_bubble_enabled: bool,
+    /// Open the mouth with the microphone's loudness (`voice.rs`). Off until the user turns it on.
+    #[serde(default)]
+    pub voice_mouth_enabled: bool,
+    #[serde(default = "default_voice_sensitivity")]
+    pub voice_sensitivity: u8,
+    /// Feelings from the tone of voice (Kei only): 0 = off, 1 = few, 2 = many.
+    #[serde(default = "default_voice_moods")]
+    pub voice_moods: u8,
+    /// Windows endpoint id of the chosen microphone; empty = the default one.
+    #[serde(default)]
+    pub voice_mic: String,
     #[serde(default = "default_keyboard_layout")]
     pub keyboard_layout: String,
     #[serde(default)]
     pub trackpad_enabled: bool,
     #[serde(default)]
     pub white_keyboard: bool,
+    /// Keycap look; ids live in src/keyboardThemes.ts, unknown ones draw as "classic".
+    #[serde(default = "default_keyboard_theme")]
+    pub keyboard_theme: String,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
     #[serde(default = "default_privacy_password_guard")]
@@ -899,9 +930,14 @@ impl Default for AppSettings {
             mcp_enabled: default_mcp_enabled(),
             mcp_port: default_mcp_port(),
             ask_bubble_enabled: default_ask_bubble_enabled(),
+            voice_mouth_enabled: false,
+            voice_sensitivity: default_voice_sensitivity(),
+            voice_moods: default_voice_moods(),
+            voice_mic: String::new(),
             keyboard_layout: default_keyboard_layout(),
             trackpad_enabled: false,
             white_keyboard: false,
+            keyboard_theme: default_keyboard_theme(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             privacy_mask_unverified: true,

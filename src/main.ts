@@ -1,3 +1,4 @@
+import type { VoiceTone } from './keiRenderer';
 import { loadKeiPack, normalizeCharacter, type CharacterId } from './character';
 import './pet.css';
 import { applyUiTheme } from './uiTheme';
@@ -218,9 +219,13 @@ interface AppSettings {
   mcpEnabled: boolean;
   mcpPort: number;
   askBubbleEnabled: boolean;
+  voiceMouthEnabled?: boolean;
+  voiceSensitivity?: number;
+  voiceMoods?: number;
   keyboardLayout: KeyboardLayoutId;
   trackpadEnabled?: boolean;
   whiteKeyboard?: boolean;
+  keyboardTheme?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   privacyMaskUnverified?: boolean;
@@ -390,6 +395,7 @@ let settings: AppSettings = {
   keyboardLayout: isMacPlatform() ? 'macbook' : '65',
   trackpadEnabled: false,
   whiteKeyboard: false,
+  keyboardTheme: 'classic',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   privacyMaskUnverified: true,
@@ -8086,6 +8092,7 @@ function syncEngine2DState(): void {
   engine.setTrackpad(settings.trackpadEnabled === true);
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine.setKeyboardTheme(settings.keyboardTheme);
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setPrivacyMode(privacyActive);
   engine.setCrownVisible(isGoldenCrownActive(), getActiveCrownVariant());
@@ -9266,6 +9273,7 @@ function syncMenuUI(): void {
   engine?.setTrackpad(settings.trackpadEnabled === true);
   engine?.onTrackpad(lastPadPoints);
   engine?.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine?.setKeyboardTheme(settings.keyboardTheme);
   engine?.setTailKeyConfig(tailMode, tailIds);
   engine?.setEyeGazeMode(eyeGazeMode);
   engine3d?.setEyeGazeMode(eyeGazeMode);
@@ -10430,6 +10438,7 @@ async function bootstrap(): Promise<void> {
         devWin.__kuroSkillDock = skillDock;
         devWin.__kuroOverheadSkills = overheadSkillBubbles;
         devWin.__kuroAgentCompanion = agentCompanion;
+        devWin.__kuroVoice = (v: number, tone?: VoiceTone) => engine?.setVoiceLevel(v, tone);
         devWin.__kuroCompanion = companionDirector;
         devWin.__kuroDualTrack = createDualTrackDevTools();
         void companionDirector?.init();
@@ -11671,6 +11680,12 @@ async function bootstrap(): Promise<void> {
       scheduleDeferred3DRecovery(700);
     }
     catAudio.setDisplaySleeping(sleeping);
+  });
+
+  await listen<{ level?: number; tone?: VoiceTone }>('kuro-voice', (ev) => {
+    const level = Number(ev.payload?.level) || 0;
+    if (active3d && engine3d) engine3d.setVoiceLevel(level);
+    else engine?.setVoiceLevel(level, ev.payload?.tone);
   });
 
   await listen<AgentCompanionEvent>('kuro-agent-event', (ev) => {

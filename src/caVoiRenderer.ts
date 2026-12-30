@@ -8,6 +8,7 @@ import tocL from './assets/ca-voi/ca_voi_tocL.webp';
 import tocR from './assets/ca-voi/ca_voi_tocR.webp';
 import chom from './assets/ca-voi/ca_voi_chom.webp';
 import duoi from './assets/ca-voi/ca_voi_duoi.webp';
+import may from './assets/ca-voi/ca_voi_may.webp';
 import { KeiRenderer } from './keiRenderer';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
 
@@ -40,7 +41,7 @@ export class CaVoiRenderer extends KeiRenderer {
   /** Toc dai xoa hai ben ban phim nen khong cat ngang o mep tren. */
   protected override readonly clipLine: number = 0.3;
   protected readonly sources: Record<'mo' | 'nham' | 'cuoi' | 'truoc' | 'hocmat', string> & { layers: Record<string, string> } = {
-    mo, nham, cuoi, truoc, hocmat, layers: { tocL, tocR, chom, duoi, dongtu },
+    mo, nham, cuoi, truoc, hocmat, layers: { tocL, tocR, chom, duoi, dongtu, may },
   };
   protected readonly ink: string = '#17182f';
   protected readonly mouth = { x: 112.6, y: 158, tilt: 0, scale: 1 };
@@ -116,6 +117,84 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.restore();
   }
 
+  /** Mau da quanh mat va long may, dung khi cau may / nhuong may. */
+  protected readonly skin: string = '#fbe2d6';
+  protected readonly browInk: string = '#1d1c3a';
+  // Gan do nam tren toc, chua mat va long may
+  protected override readonly marks: KeiRenderer['marks'] = {
+    lines: [[40, 72, 25, 102], [20, 150, 25, 184], [186, 74, 200, 104], [204, 150, 194, 184]],
+    veins: [[158, 70, 19, 0.35, 0], [38, 150, 12, -0.1, 1.6]],
+  };
+  protected override readonly veinInks: KeiRenderer['veinInks'] = [[0.66, '#ffffff'], [0.46, '#c81e23'], [0.28, '#ff636c']];
+
+  /** Tam hai long may (trung cho long may ve san tren hinh). */
+  protected readonly brows: { readonly L: readonly [number, number]; readonly R: readonly [number, number] } = { L: [85, 112], R: [133.5, 111] };
+
+  /** Xoa long may cu roi ve lai theo cam xuc. */
+  private drawFeelingBrows(ctx: CanvasRenderingContext2D): void {
+    const angry = this.rage > 0.5;
+    this.drawLayer(ctx, 'may', 0, 0, 0);
+    ctx.fillStyle = this.browInk;
+    for (const [side, [x, y]] of [[-1, this.brows.L], [1, this.brows.R]] as const) {
+      ctx.save();
+      ctx.translate(x, y + (angry ? 4 : 0.5));
+      ctx.scale(side, 1);
+      ctx.rotate(angry ? -0.4 : 0.34);
+      const arch = angry ? 1 : 3;
+      ctx.beginPath();
+      ctx.moveTo(-8.6, 0.9);
+      ctx.quadraticCurveTo(-1, -arch - 1.4, 9, 0.9);
+      ctx.quadraticCurveTo(-1, 2 - arch, -8.6, 0.9);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /** Mieng khi so (meu, mep duoi run) / tuc (ha to, lo rang; nin thi meu). */
+  private drawFeelingMouth(ctx: CanvasRenderingContext2D, x: number, y: number): boolean {
+    const angry = this.rage > 0.5;
+    if (!angry && this.fear <= 0.5) return false;
+    const v = this.voice;
+    if (angry && v <= 0.06) {
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(x - 4.6, y + 1.4);
+      ctx.quadraticCurveTo(x, y - 3.6, x + 4.6, y + 1.4);
+      ctx.stroke();
+      return true;
+    }
+    const top = y - 4.6;
+    const w = angry ? 5.4 + v * 2 : 4.4 + v * 1.2;
+    const h = angry ? 5 + v * 4.6 : 4.2 + v * 3.6;
+    const m = new Path2D();
+    m.moveTo(x - w * 0.6, top + 0.6);
+    m.quadraticCurveTo(x, top - 1.6, x + w * 0.6, top + 0.6);
+    m.bezierCurveTo(x + w, top + h * 0.35, x + w * 1.2, top + h, x + w * 0.75, top + h);
+    if (angry) m.quadraticCurveTo(x, top + h * 0.88, x - w * 0.75, top + h);
+    else {
+      const wob = 1.5 * Math.sin(performance.now() * 0.05);
+      m.quadraticCurveTo(x + w * 0.36, top + h - 1 + wob, x, top + h - 0.4);
+      m.quadraticCurveTo(x - w * 0.36, top + h - 1 - wob, x - w * 0.75, top + h);
+    }
+    m.bezierCurveTo(x - w * 1.2, top + h, x - w, top + h * 0.35, x - w * 0.6, top + 0.6);
+    m.closePath();
+    ctx.fillStyle = '#8f3049';
+    ctx.fill(m);
+    ctx.save();
+    ctx.clip(m);
+    ctx.fillStyle = '#f59aa5';
+    ctx.beginPath();
+    ctx.ellipse(x, top + h * 1.02, w * 0.62, h * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (angry) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - w, top - 2, w * 2, 4);
+    }
+    ctx.restore();
+    ctx.stroke(m);
+    return true;
+  }
+
   protected override drawExpression(
     ctx: CanvasRenderingContext2D,
     mood: 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy' | 'think',
@@ -131,6 +210,11 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.lineWidth = 1.35;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    if (this.drawFeelingMouth(ctx, x, y)) {
+      ctx.restore();
+      this.drawFeelingBrows(ctx);
+      return;
+    }
     let open = 0;
     let half = 4.5;
     if (mood === 'laugh') {
@@ -146,6 +230,8 @@ export class CaVoiRenderer extends KeiRenderer {
       open = 1.2 + h * 5;
       half = 3.4;
     }
+    const say = this.voiceMouth(9.5, 3.4, 6.2);
+    if (say) ({ open, half } = say);
     ctx.beginPath();
     if (open > 0) {
       const top = y - 3.4;
@@ -187,7 +273,11 @@ export class CaVoiRenderer extends KeiRenderer {
     if (!e) return;
     const gx = clamp(gazeX * 0.62, 2.8);
     const gy = clamp(gazeY * 0.5, 1.8) - this.hit * 0.8;
-    const s = 1 + this.hit * 0.07;
+    const scared = this.fear > 0.5;
+    const angry = !scared && this.rage > 0.5;
+    // So: dong tu co lai va run
+    const s = (1 + this.hit * 0.07) * (scared ? 0.56 : angry ? 0.86 : 1);
+    const jit = scared ? Math.sin(performance.now() * 0.09) * 0.7 : 0;
     e.setTransform(1, 0, 0, 1, 0, 0);
     e.globalCompositeOperation = 'source-over';
     e.clearRect(0, 0, 672, 834);
@@ -195,12 +285,12 @@ export class CaVoiRenderer extends KeiRenderer {
     for (const [i, [ex, ey]] of [this.eyes.L, this.eyes.R].entries()) {
       e.setTransform(3, 0, 0, 3, 0, 0);
       e.save();
-      e.translate(ex + gx, ey + gy);
+      e.translate(ex + gx * (scared ? 0.5 : 1) + jit, ey + gy);
       e.scale(s, s);
       const x0 = i ? split : 0;
       const w = i ? 224 - split : split;
       e.drawImage(iris, x0 * 4, 0, w * 4, 1112, x0 - ex, -ey, w, 278);
-      if (sparkle) {
+      if (sparkle && !scared && !angry) {
         e.fillStyle = '#ffffff';
         for (const [px, py, r] of [[0.5, -2.5, 5.6], [4.6, 4.6, 2.6]] as const) {
           e.beginPath();
@@ -215,6 +305,28 @@ export class CaVoiRenderer extends KeiRenderer {
       e.restore();
     }
     e.setTransform(3, 0, 0, 3, 0, 0);
+    if (angry) {
+      // Mi mat xech xuong phia song mui
+      e.lineCap = 'round';
+      for (const [side, [ex, ey]] of [[-1, this.eyes.L], [1, this.eyes.R]] as const) {
+        const outY = ey - 10;
+        const inY = ey - 1.5;
+        e.beginPath();
+        e.moveTo(ex + side * 18, outY);
+        e.lineTo(ex - side * 18, inY);
+        e.lineTo(ex - side * 18, ey - 30);
+        e.lineTo(ex + side * 18, ey - 30);
+        e.closePath();
+        e.fillStyle = this.skin;
+        e.fill();
+        e.beginPath();
+        e.moveTo(ex + side * 18, outY);
+        e.lineTo(ex - side * 18, inY);
+        e.strokeStyle = this.ink;
+        e.lineWidth = 3;
+        e.stroke();
+      }
+    }
     e.globalCompositeOperation = 'destination-in';
     e.drawImage(mask, 0, 0, 224, 278);
     ctx.drawImage(c, 0, 0, 224, 278);

@@ -23,7 +23,7 @@ import { catAudio, sampleTailYowlMouth } from './audio';
 import { t } from './i18n';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
-import { KeiRenderer } from './keiRenderer';
+import { KeiRenderer, type VoiceTone } from './keiRenderer';
 import { RuaRenderer } from './ruaRenderer';
 import { CaVoiRenderer } from './caVoiRenderer';
 import { ClaudeRenderer } from './claudeRenderer';
@@ -51,6 +51,7 @@ import { drawGoldenCrown2D, type CrownArtVariant } from './fishing2dCrown';
 import { drawSantaHat2D } from './knitting2dSantaHat';
 import { drawChristmasScarf2D } from './christmasScarf2d';
 import { PlazaSprite2DRenderer } from './plazaSprite2dRenderer';
+import { capColors, keyboardThemeOf, normalizeKeyboardTheme, type KeyboardThemeId } from './keyboardThemes';
 import type { Sprite2DPeripheralTheme, Sprite2DSpec } from './wardrobeTypes';
 
 export const LOGICAL_W = 420;
@@ -373,6 +374,7 @@ export class KuroCatEngine {
   private christmasScarfVisible = false;
   private christmasScarfPhase = 0;
   private whiteKeyboard = false;
+  private keyboardTheme: KeyboardThemeId = 'classic';
   private readonly pad = new Trackpad();
   private readonly padWidth = 80;
   private get padDepth(): number {
@@ -584,6 +586,26 @@ export class KuroCatEngine {
         anim.pressAmount = 0;
       }
     }
+  }
+
+  /** Loudness of the user's voice, 0..1 (see voice.rs). */
+  public setVoiceLevel(level: number, tone: VoiceTone = 'normal'): void {
+    const v = Math.max(0, Math.min(1, level || 0));
+    const now = performance.now();
+    if (!this.isAnimeSprite2DBreed() && v - this.voiceTarget > 0.2) this.squashSpring.kick((v - this.voiceTarget) * 0.5);
+    this.voiceTarget = v;
+    this.voiceAt = now;
+    this.dafeiyu.setVoiceLevel(v, tone);
+    if (tone !== 'normal') {
+      if (tone === 'scream' && this.voiceFear < 0.1 && !this.isAnimeSprite2DBreed()) this.deskHopSpring.kick(-38);
+      this.voiceTone = tone;
+      this.voiceToneUntil = now + (tone === 'scream' ? 1500 : 1300);
+    }
+    if (v <= 0) return;
+    this.lastInputAt = now;
+    this.asleep = false;
+    this.idleAct = null;
+    this.wakeAction(now);
   }
 
   public setThinkingMode(active: boolean): void {
@@ -2297,6 +2319,10 @@ export class KuroCatEngine {
     }
   }
 
+  public setKeyboardTheme(id: unknown): void {
+    this.keyboardTheme = normalizeKeyboardTheme(id);
+  }
+
   public setKeyboardConfig(layout: KeyboardLayoutId, orientation: KeyboardOrientation, white = false): void {
     this.whiteKeyboard = white && layout === 'macbook';
     const nextLayout: KeyboardLayoutId = normalizeKeyboardLayout(layout);
@@ -2658,6 +2684,15 @@ export class KuroCatEngine {
   private tailYowlStartAt = -10000;
   private tailYowlAmount = 0;
   private tailYowlWidth = 1;
+  /** Mouth opening driven by the microphone. */
+  private voiceOpen = 0;
+  private voiceTarget = 0;
+  private voiceAt = -10000;
+  /** Scared of a scream, cross at a shout (see VoiceTone); kept a moment after the voice stops. */
+  private voiceFear = 0;
+  private voiceRage = 0;
+  private voiceTone: VoiceTone = 'normal';
+  private voiceToneUntil = -10000;
   private liveTailCurvePts: Vec2[] = [];
 
   // Screen-edge peek mode (cat hides keyboard & torso off-edge, peeking ONLY its head & gripping paws!)
@@ -3416,6 +3451,10 @@ export class KuroCatEngine {
       this.tailRecoil > 0.02 ||
       this.tailGlanceAmount > 0.02 ||
       this.tailYowlAmount > 0.02 ||
+      this.voiceOpen > 0 ||
+      this.voiceFear > 0 ||
+      this.voiceRage > 0 ||
+      now < this.voiceToneUntil ||
       this.teaserWandVisualActive ||
       this.teaserWandEyeCrossAmt > 0.01 ||
       this.skillPoseOverride !== null ||
@@ -4191,7 +4230,7 @@ export class KuroCatEngine {
     // Slight forward drop when leaning deeply to the mouse
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     return {
-      x: this.catCenterX + leanX,
+      x: this.catCenterX + leanX + (this.voiceFear > 0 ? this.voiceFear * 1.4 * Math.sin(this.elapsed * 110) : 0),
       y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
     };
   }
@@ -5233,6 +5272,9 @@ export class KuroCatEngine {
       (now < this.tailGlanceUntil || this.tailGuardAmount > 0.35);
     this.tailGlanceAmount += ((tailGlanceNow ? 1 : 0) - this.tailGlanceAmount) * (1 - Math.exp(-12 * dt));
     if (this.tailGlanceAmount < 0.004 && !tailGlanceNow) this.tailGlanceAmount = 0;
+    const voiceGoal = now - this.voiceAt < 350 ? this.voiceTarget * 0.8 : 0;
+    this.voiceOpen += (voiceGoal - this.voiceOpen) * (1 - Math.exp(-(voiceGoal > this.voiceOpen ? 38 : 20) * dt));
+    if (this.voiceOpen < 0.01) this.voiceOpen = 0;
     const tailYowlSample =
       isCatMode && !this.privacyMode && !scruffWanted && !boopActive && !dizzyActive
         ? sampleTailYowlMouth((now - this.tailYowlStartAt) / 1000)
@@ -5441,7 +5483,15 @@ export class KuroCatEngine {
       this.asleep = false;
       this.idleAct = null;
     }
-    const crossTarget = this.isCross ? 1 : 0;
+    const voiceFeels = (tone: VoiceTone) =>
+      isCatMode && !this.privacyMode && !this.isAnimeSprite2DBreed() && this.voiceTone === tone && now < this.voiceToneUntil;
+    const fearGoal = voiceFeels('scream') ? 1 : 0;
+    this.voiceFear += (fearGoal - this.voiceFear) * (1 - Math.exp(-(fearGoal > this.voiceFear ? 30 : 9) * dt));
+    if (this.voiceFear < 0.02 && fearGoal === 0) this.voiceFear = 0;
+    const rageGoal = voiceFeels('shout') ? 1 : 0;
+    this.voiceRage += (rageGoal - this.voiceRage) * (1 - Math.exp(-(rageGoal > this.voiceRage ? 30 : 9) * dt));
+    if (this.voiceRage < 0.02 && rageGoal === 0) this.voiceRage = 0;
+    const crossTarget = this.isCross || rageGoal ? 1 : 0;
     this.crossAmount = Math.max(0, Math.min(1, this.crossSpring.step(crossTarget, dt)));
     const teaserCrossGoal = this.teaserWandVisualActive ? this.teaserWandEyeCrossTarget : 0;
     this.teaserWandEyeCrossAmt +=
@@ -5954,7 +6004,8 @@ export class KuroCatEngine {
         0.20 * this.treatBlissAmt -
         0.34 * this.treatImpatientAmt -
         0.18 * this.squintAmount -
-        0.58 * this.crossAmount -
+        0.58 * this.crossAmount * (1 - this.voiceRage * 0.45) -
+        0.36 * this.voiceFear -
         0.22 * scruffClamped -
         0.28 * this.dizzyAmount -
         0.26 * this.yawnAmount -
@@ -7304,7 +7355,7 @@ export class KuroCatEngine {
     if (angerMarkAmt > 0.12 && !this.privacyMode) {
       const headPt = this.spinePoint(0.18, breath);
       const slamPulse = 1 + 0.24 * Math.max(0, 1 - (now - this.lastSlamAt) / 250);
-      const sc = angerMarkAmt * slamPulse;
+      const sc = angerMarkAmt * slamPulse * (1 + this.voiceRage * 0.6);
       ctx.save();
       ctx.translate(headPt.x - 57 + this.faceTurnX * 0.4, headPt.y - 34);
       ctx.rotate(-0.14);
@@ -7331,6 +7382,32 @@ export class KuroCatEngine {
       };
       drawVein('#fbfaf3', 5.2);
       drawVein('#e2483d', 2.6);
+      ctx.restore();
+    }
+
+    // Shiver lines around the head when scared by a scream
+    if (this.voiceFear > 0.05 && !this.privacyMode) {
+      const headPt = this.spinePoint(0.18, breath);
+      const flip = Math.floor(now / 70) % 2 ? 1 : -1;
+      ctx.save();
+      ctx.translate(headPt.x, headPt.y);
+      ctx.globalAlpha = this.voiceFear;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const [x0, y0, x1, y1] of [[-62, -22, -76, 4], [-70, 24, -72, 52], [62, -22, 76, 4], [70, 24, 72, 52]] as const) {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        ctx.beginPath();
+        for (let i = 0; i <= 12; i++) {
+          const u = i / 12;
+          const w = Math.sin(u * Math.PI * 3) * 3 * flip;
+          ctx.lineTo(x0 + (x1 - x0) * u + ((y1 - y0) / len) * w, y0 + (y1 - y0) * u - ((x1 - x0) / len) * w);
+        }
+        for (const [w, color] of [[4.6, '#fff'], [2.3, '#111']] as const) {
+          ctx.lineWidth = w;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 
@@ -8835,7 +8912,7 @@ export class KuroCatEngine {
       }
 
       // Cute rosy-pink Ragdoll nose centered neatly inside the snow-white inverted-V blaze (scrunches up gently on Boop, Yawn, Yowl & Treat sniff!)
-      const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
+      const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount, this.voiceOpen, this.voiceFear, this.voiceRage);
       const treatSniffY =
         this.treatPhase === 'approach'
           ? Math.sin(this.treatSniffPhase) * 1.1
@@ -8901,6 +8978,7 @@ export class KuroCatEngine {
 
     // 6) Expressive eyes (lemon-chartreuse for Black Cat / luminous sapphire-blue for Ragdoll!)
     this.drawEyes(ctx, wShift, -1);
+    this.drawVoiceBrows(ctx, wShift, -1, 23.5, isRagdoll ? '#3a3029' : '#aeb3bd');
     this.drawHeadphonesFront(ctx);
 
     ctx.restore(); // end head
@@ -9105,12 +9183,99 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /** Brows for a scream (worried) or a shout (frowning). */
+  private drawVoiceBrows(ctx: CanvasRenderingContext2D, cx: number, eyeY: number, gap: number, color: string): void {
+    const angry = this.voiceRage > this.voiceFear;
+    const amt = Math.max(this.voiceFear, this.voiceRage);
+    if (amt < 0.05 || this.privacyMode) return;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, amt * 1.3);
+    // Dark coats need light brows (the calico only on its dark side)
+    const coat = this.customSkin?.id ?? '';
+    const light: Partial<Record<string, string>> = { tuxedo: '#aeb3bd', siamese: '#d8c4a6', calico: '#bdb6ae' };
+    for (const side of [-1, 1] as const) {
+      ctx.save();
+      ctx.fillStyle = (coat === 'calico' && side < 0 ? undefined : light[coat]) ?? color;
+      ctx.translate(cx + side * (gap - (angry ? 1 : 3)), eyeY - (angry ? 13.5 : 19.5));
+      ctx.scale(side, 1);
+      ctx.rotate(angry ? -0.34 : 0.3);
+      const arch = angry ? 0.8 : 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-10, 1.1);
+      ctx.quadraticCurveTo(-1, -arch - 2, 10.5, 1.1);
+      ctx.quadraticCurveTo(-1, 2.6 - arch, -10, 1.1);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** Downturned mouth: trembling when scared, wide with fangs when shouting. */
+  private drawVoiceMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string): void {
+    const angry = this.voiceRage > this.voiceFear;
+    const v = Math.min(1, this.voiceOpen);
+    const top = 17.6;
+    ctx.save();
+    ctx.strokeStyle = rimColor;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (angry && v < 0.06) {
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6.4, top + 4.4);
+      ctx.quadraticCurveTo(cx, top - 2.6, cx + 6.4, top + 4.4);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    const w = angry ? 7 + v * 3.6 : 5.4 + v * 1.8;
+    const h = angry ? 6 + v * 7 : 5 + v * 5.5;
+    const m = new Path2D();
+    m.moveTo(cx - w * 0.55, top + 0.6);
+    m.quadraticCurveTo(cx, top - 1.4, cx + w * 0.55, top + 0.6);
+    m.bezierCurveTo(cx + w, top + h * 0.35, cx + w * 1.2, top + h, cx + w * 0.75, top + h);
+    if (angry) m.quadraticCurveTo(cx, top + h * 0.86, cx - w * 0.75, top + h);
+    else {
+      const wob = 1.6 * Math.sin(this.elapsed * 50);
+      m.quadraticCurveTo(cx + w * 0.36, top + h - 1 + wob, cx, top + h - 0.4);
+      m.quadraticCurveTo(cx - w * 0.36, top + h - 1 - wob, cx - w * 0.75, top + h);
+    }
+    m.bezierCurveTo(cx - w * 1.2, top + h, cx - w, top + h * 0.35, cx - w * 0.55, top + 0.6);
+    m.closePath();
+    ctx.fillStyle = '#632234';
+    ctx.fill(m);
+    ctx.save();
+    ctx.clip(m);
+    ctx.fillStyle = '#ff8fa8';
+    ctx.beginPath();
+    ctx.ellipse(cx, top + h * 1.02, w * 0.62, h * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (angry) {
+      ctx.fillStyle = '#ffffff';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + side * w * 0.25, top - 1);
+        ctx.lineTo(cx + side * w * 0.42, top + 5);
+        ctx.lineTo(cx + side * w * 0.72, top - 1);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    ctx.lineWidth = 1.4;
+    ctx.stroke(m);
+    ctx.restore();
+  }
+
   /** Expressive kitten yawn or angry "老吴~" feline "ω"-lipped yowl mouth (both with soft pink tongue & proper cat muzzle!). */
   private drawYawnOrLickMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string): void {
-    const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
+    if (this.voiceFear > 0.12 || this.voiceRage > 0.12) {
+      this.drawVoiceMouth(ctx, cx, rimColor);
+      return;
+    }
+    const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount, this.voiceOpen);
     if (mouthOpen > 0.04) {
       const y = Math.min(1, mouthOpen);
-      const isYowl = this.tailYowlAmount > this.yawnAmount;
+      const isYowl = Math.max(this.tailYowlAmount, this.voiceOpen) > this.yawnAmount;
       ctx.save();
       if (isYowl) {
         // Expressive feline "ω" upper lip + tapered rounded lower jaw: wide open for "老", pursing into cute "O" for "吴~"
@@ -9282,8 +9447,8 @@ export class KuroCatEngine {
 
     // Exact measured eye spacing & size from original 0.3s & 10.6s!
     const eyeXs = isRagdoll ? [cx - 24.5, cx + 24.5] : [cx - 23.0, cx + 23.0];
-    const rx = (isRagdoll ? 17.0 : 14.8 + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
-    const ry = (isRagdoll ? 17.4 : 13.4 - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
+    const rx = (isRagdoll ? 17.0 : 14.8 + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09 + this.voiceFear * 0.03);
+    const ry = (isRagdoll ? 17.4 : 13.4 - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13 + this.voiceFear * 0.07);
 
     for (let idx = 0; idx < 2; idx++) {
       const ex = eyeXs[idx];
@@ -9419,7 +9584,7 @@ export class KuroCatEngine {
           ctx.save();
           if (normalAlpha < 0.99) ctx.globalAlpha *= normalAlpha;
           // Dilated huge round pupils when Curious/Scruffed, slightly tightened on Boop surprise, narrow slits when Cross!
-          const boopShrink = 1 - this.boopCrossEye * 0.26;
+          const boopShrink = (1 - this.boopCrossEye * 0.26) * (1 - this.voiceFear * 0.6);
           let pupilRx: number;
           let pupilRy: number;
           if (isRagdoll) {
@@ -9458,7 +9623,7 @@ export class KuroCatEngine {
           const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
           if (isRagdoll || sparkleBoost > 0.25) {
             // Single crisp dot catchlight (高光一) on Ragdoll matching 3D 朵朵; double sparkle on Black Cat when curious!
-            const ca = isRagdoll ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
+            const ca = (isRagdoll ? 0.94 : Math.min(0.92, sparkleBoost * 0.95)) * (1 - Math.max(this.voiceFear, this.voiceRage));
             ctx.fillStyle = `rgba(255, 255, 255, ${ca.toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(
@@ -10270,6 +10435,9 @@ export class KuroCatEngine {
     const rPress = this.mouseRightPress;
     const mPress = Math.max(this.mouseMiddlePress, this.mouseScrollFlash);
     const colors = this.getMouseButtonColors();
+    const theme = this.keyboardLayout === 'macbook' ? null : keyboardThemeOf(this.keyboardTheme);
+    const plate = theme?.key.top ?? '#fafaf7';
+    const letter = theme ? theme.key.ink : 'rgba(72, 76, 86, 0.56)';
 
     ctx.save();
     ctx.translate(mx, my);
@@ -10282,16 +10450,16 @@ export class KuroCatEngine {
       ctx.shadowBlur = 0; /* perf: no per-frame blur */
       ctx.shadowOffsetY = 3.5;
     }
-    ctx.fillStyle = '#c8cac4';
+    ctx.fillStyle = theme?.key.side ?? '#c8cac4';
     ctx.beginPath();
     ctx.ellipse(0, 1.8, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     // Main mouse palm shell (rear/palm at TOP closest to cat; split L/R buttons at BOTTOM pointing away from cat)
-    ctx.fillStyle = this.cachedLinearGradient('mouse:palm', 0, -ry, 0, 2, [
-      [0.0, '#ecece7'],
-      [1.0, '#f4f4f0'],
+    ctx.fillStyle = this.cachedLinearGradient(`mouse:palm:${this.keyboardTheme}:${theme ? 1 : 0}`, 0, -ry, 0, 2, [
+      [0.0, theme?.mod.top ?? '#ecece7'],
+      [1.0, theme?.mod.top ?? '#f4f4f0'],
     ]);
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -10316,7 +10484,7 @@ export class KuroCatEngine {
     ctx.lineTo(rx + 2, ry + 2);
     ctx.lineTo(0, ry + 2);
     ctx.closePath();
-    ctx.fillStyle = lPress > 0.08 ? colors.left : '#fafaf7';
+    ctx.fillStyle = lPress > 0.08 ? colors.left : plate;
     ctx.fill();
     if (lPress > 0.08) {
       ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * lPress).toFixed(3)})`;
@@ -10331,7 +10499,7 @@ export class KuroCatEngine {
     ctx.lineTo(0, ry + 2);
     ctx.lineTo(-rx - 2, ry + 2);
     ctx.closePath();
-    ctx.fillStyle = rPress > 0.08 ? colors.right : '#fafaf7';
+    ctx.fillStyle = rPress > 0.08 ? colors.right : plate;
     ctx.fill();
     if (rPress > 0.08) {
       ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * rPress).toFixed(3)})`;
@@ -10354,11 +10522,11 @@ export class KuroCatEngine {
     ctx.stroke();
 
     // Recessed scroll wheel housing + interactive wheel (middle click & scroll glow)
-    ctx.fillStyle = '#2d2f36';
+    ctx.fillStyle = theme?.accent.side ?? '#2d2f36';
     this.roundRect(ctx, -2.5, 4.2, 5.0, 9.4, 2.5);
     ctx.fill();
 
-    ctx.fillStyle = mPress > 0.12 ? colors.middle : '#6b6f78';
+    ctx.fillStyle = mPress > 0.12 ? colors.middle : theme?.accent.top ?? '#6b6f78';
     this.roundRect(ctx, -1.7, 5.0 + this.mouseMiddlePress * 0.8, 3.4, 7.6, 1.7);
     ctx.fill();
 
@@ -10373,15 +10541,15 @@ export class KuroCatEngine {
     ctx.font = '800 7.6px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = lPress > 0.12 ? '#14161a' : 'rgba(72, 76, 86, 0.56)';
+    ctx.fillStyle = lPress > 0.12 ? '#14161a' : letter;
     ctx.fillText('L', 7.4, 14.0 + lPress * 0.9);
-    ctx.fillStyle = rPress > 0.12 ? '#ffffff' : 'rgba(72, 76, 86, 0.56)';
+    ctx.fillStyle = rPress > 0.12 ? '#ffffff' : letter;
     ctx.fillText('R', -7.4, 14.0 + rPress * 0.9);
 
     ctx.restore(); // end mouse clip
 
     // Crisp outer silhouette stroke
-    ctx.strokeStyle = '#2b2d34';
+    ctx.strokeStyle = theme?.edge ?? '#2b2d34';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -10788,6 +10956,15 @@ export class KuroCatEngine {
     const mac = layout.id === 'macbook';
     const isFoundationRgb = this.isFoundationRgbKeyboard() && !mac;
     const finish = macbookFinishes[this.whiteKeyboard ? 'white' : 'black'];
+    const theme = mac ? null : keyboardThemeOf(this.keyboardTheme);
+    const plateFill = (c: CanvasRenderingContext2D): string | CanvasGradient => {
+      if (mac) return finish.plate;
+      if (!theme) return '#d4d6d1';
+      if (typeof theme.plate === 'string') return theme.plate;
+      const grad = c.createLinearGradient(-this.kbWidth / 2, 0, this.kbWidth / 2, 0);
+      theme.plate.forEach((color, i, all) => grad.addColorStop(i / (all.length - 1), color));
+      return grad;
+    };
     const isDenseLayout = this.keyboardLayout === '108' || this.keyboardLayout === '98';
     const padX = 7;
     const padY = 6;
@@ -10904,6 +11081,8 @@ export class KuroCatEngine {
         return;
       }
 
+      const cap = theme ? capColors(theme, key.accent, (screenUStart + key.uWidth / 2) / layout.totalUnits) : null;
+      const radius = theme?.rim ? Math.min(w, h - 0.9) / 2 : 1.8;
       let topColor = mac ? finish.top : '#f8f8f5';
       let sideColor = mac ? finish.side : '#d0d2cc';
       if (press > 0.14) {
@@ -10924,6 +11103,9 @@ export class KuroCatEngine {
       } else if (isTailSelected) {
         topColor = pickerAccentTop;
         sideColor = pickerAccentSide;
+      } else if (cap) {
+        topColor = cap.top;
+        sideColor = cap.side;
       } else if (key.accent === 'orange') {
         topColor = '#f4a524';
         sideColor = '#c27a10';
@@ -10934,17 +11116,23 @@ export class KuroCatEngine {
 
       // When overdrawing an animated key onto the cached base, paint the inner keybed strip behind it
       if (press > 0.01) {
-        targetCtx.fillStyle = mac ? finish.plate : '#d4d6d1';
+        targetCtx.fillStyle = plateFill(targetCtx);
         targetCtx.fillRect(x - 0.4, -innerH / 2 + screenRowTop * rowH + gap * 0.5 - 0.4, w + 0.8, h + 3.8);
       }
 
       targetCtx.fillStyle = sideColor;
-      this.roundRect(targetCtx, x, y + 1.4, w, h, 1.8);
+      this.roundRect(targetCtx, x, y + 1.4, w, h, radius);
       targetCtx.fill();
 
       targetCtx.fillStyle = topColor;
-      this.roundRect(targetCtx, x, y, w, h - 0.9, 1.8);
+      this.roundRect(targetCtx, x, y, w, h - 0.9, radius);
       targetCtx.fill();
+      if (theme?.rim) {
+        targetCtx.strokeStyle = theme.rim;
+        targetCtx.lineWidth = 0.9;
+        this.roundRect(targetCtx, x + 0.5, y + 0.5, w - 1, h - 1.9, radius - 0.5);
+        targetCtx.stroke();
+      }
 
       if (isTailHovered) {
         targetCtx.save();
@@ -10999,9 +11187,11 @@ export class KuroCatEngine {
         targetCtx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
         targetCtx.fillStyle = press > 0.14 || isTailSelected
           ? '#111214'
-          : key.accent === 'orange'
-            ? '#ffffff'
-            : '#2c2f36';
+          : cap
+            ? cap.ink
+            : key.accent === 'orange'
+              ? '#ffffff'
+              : '#2c2f36';
         targetCtx.textAlign = 'center';
         targetCtx.textBaseline = 'middle';
         targetCtx.fillText(legend, 0, 0);
@@ -11175,7 +11365,7 @@ export class KuroCatEngine {
       const padMargin = 20;
       const cacheLogW = Math.ceil(botHalfW * 2 + padMargin * 2);
       const cacheLogH = Math.ceil(this.kbHeight + padMargin * 2);
-      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
+      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}|${this.keyboardTheme}`;
 
       if (!this.kbCacheCanvas || this.kbCacheKey !== nextKey) {
         if (!this.kbCacheCanvas) this.kbCacheCanvas = document.createElement('canvas');
@@ -11201,19 +11391,19 @@ export class KuroCatEngine {
             cg.shadowBlur = 11;
             cg.shadowOffsetY = 5;
           }
-          cg.fillStyle = '#191a1e';
+          cg.fillStyle = theme?.base ?? '#191a1e';
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
           cg.fill();
           cg.restore();
 
-          cg.fillStyle = mac ? finish.shell : '#24262c';
-          cg.strokeStyle = '#363840';
+          cg.fillStyle = mac ? finish.shell : theme?.shell ?? '#24262c';
+          cg.strokeStyle = theme?.edge ?? '#363840';
           cg.lineWidth = 1.1;
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH, halfH, 6.5);
           cg.fill();
           cg.stroke();
 
-          cg.fillStyle = mac ? finish.plate : '#d4d6d1';
+          cg.fillStyle = plateFill(cg);
           this.trapezoidPath(cg, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
           cg.fill();
 
@@ -11243,19 +11433,19 @@ export class KuroCatEngine {
         ctx.shadowBlur = 0; /* perf: no per-frame blur */
         ctx.shadowOffsetY = 5;
       }
-      ctx.fillStyle = '#191a1e';
+      ctx.fillStyle = theme?.base ?? '#191a1e';
       this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = mac ? finish.shell : '#24262c';
+      ctx.fillStyle = mac ? finish.shell : theme?.shell ?? '#24262c';
       ctx.strokeStyle = pickerAccentTop;
       ctx.lineWidth = 2.0;
       this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, 6.5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = mac ? finish.plate : '#d4d6d1';
+      ctx.fillStyle = plateFill(ctx);
       this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
       ctx.fill();
 
@@ -12679,7 +12869,7 @@ export class KuroCatEngine {
     }
 
     // Nose (supports cat / round / wide / small / none + noseScale + noseOffsetY)
-    const customMouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
+    const customMouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount, this.voiceOpen, this.voiceFear, this.voiceRage);
     const customNoseWiggleY = -1.4 * this.boopCrossEye - 1.3 * Math.max(this.yawnAmount, this.tailYowlAmount * 0.85);
     const noseBaseY = 11.4 + contour.noseOffsetY * 7.0 + customNoseWiggleY;
     const nScale = contour.noseScale;
@@ -12786,6 +12976,7 @@ export class KuroCatEngine {
     }
 
     this.drawCustomEyes(ctx, s, wShift, -1 + contour.eyeOffsetY * 11.0);
+    this.drawVoiceBrows(ctx, wShift, -1 + contour.eyeOffsetY * 11.0, 23 * contour.eyeSpacing, s.outlineColor || '#4a2c18');
     this.drawHeadphonesFront(ctx);
 
     ctx.restore();
@@ -12819,8 +13010,8 @@ export class KuroCatEngine {
     const eScale = contour.eyeScale;
     const eAspect = contour.eyeAspect;
     const eyeXs = [cx - 23.0 * contour.eyeSpacing, cx + 23.0 * contour.eyeSpacing];
-    const rx = (14.8 * eScale + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
-    const ry = (13.4 * eScale * eAspect - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
+    const rx = (14.8 * eScale + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09 + this.voiceFear * 0.03);
+    const ry = (13.4 * eScale * eAspect - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13 + this.voiceFear * 0.07);
 
     for (let idx = 0; idx < 2; idx++) {
       const side: -1 | 1 = idx === 0 ? -1 : 1;
@@ -12940,7 +13131,7 @@ export class KuroCatEngine {
         if (normalAlpha > 0.02) {
           ctx.save();
           if (normalAlpha < 0.99) ctx.globalAlpha *= normalAlpha;
-          const boopShrink = 1 - this.boopCrossEye * 0.26;
+          const boopShrink = (1 - this.boopCrossEye * 0.26) * (1 - this.voiceFear * 0.6);
           const pMul = contour.pupilScale * eScale;
           const pShape = contour.pupilShape;
           let pupilRx: number;
@@ -12998,7 +13189,7 @@ export class KuroCatEngine {
           const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
           const catchStyle = s.eyeCatchlightStyle ?? (s.eyeCatchlight ? 'double' : 'none');
           if (catchStyle !== 'none' || sparkleBoost > 0.25) {
-            const ca = catchStyle !== 'none' ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
+            const ca = (catchStyle !== 'none' ? 0.94 : Math.min(0.92, sparkleBoost * 0.95)) * (1 - Math.max(this.voiceFear, this.voiceRage));
             if (catchStyle === 'star') {
               const sr =
                 Math.min(6.0 * eScale, Math.max(4.5 * eScale, Math.min(pupilRx, pupilRy) * 0.70)) *

@@ -3549,6 +3549,10 @@ fn execute_tool(
                 "mcpEnabled",
                 "mcpPort",
                 "askBubbleEnabled",
+                "voiceMouthEnabled",
+                "voiceSensitivity",
+                "voiceMoods",
+                "voiceMic",
             ];
             let forbidden: Vec<&str> = RESTRICTED_SETTINGS
                 .iter()

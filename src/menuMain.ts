@@ -2,6 +2,7 @@ import { hasKei, loadKeiPack, normalizeCharacter, type CharacterId } from './cha
 import { catAudio } from './audio';
 import { TYPING_PACKS, normalizeTypingPack } from './typingPacks';
 import './style.css';
+import { normalizeKeyboardTheme } from './keyboardThemes';
 import { applyUiTheme, normalizeUiTheme } from './uiTheme';
 import { copyTextToClipboard } from './clipboardText';
 import { syncDeskOptions } from './deskOptions';
@@ -166,9 +167,14 @@ interface AppSettings {
   mcpEnabled: boolean;
   mcpPort: number;
   askBubbleEnabled: boolean;
+  voiceMouthEnabled?: boolean;
+  voiceSensitivity?: number;
+  voiceMoods?: number;
+  voiceMic?: string;
   keyboardLayout: KeyboardLayoutId;
   trackpadEnabled?: boolean;
   whiteKeyboard?: boolean;
+  keyboardTheme?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   privacyMaskUnverified?: boolean;
@@ -371,9 +377,14 @@ let settings: AppSettings = {
   mcpEnabled: false,
   mcpPort: 27420,
   askBubbleEnabled: true,
+  voiceMouthEnabled: false,
+  voiceSensitivity: 50,
+  voiceMoods: 1,
+  voiceMic: '',
   keyboardLayout: isMacPlatform() ? 'macbook' : '65',
   trackpadEnabled: false,
   whiteKeyboard: false,
+  keyboardTheme: 'classic',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   privacyMaskUnverified: true,
@@ -1599,6 +1610,59 @@ function normalizeOpacity(opacityVal: number | undefined): number {
   if (typeof opacityVal !== 'number' || !Number.isFinite(opacityVal)) return 1;
   const normalized = opacityVal >= 10 && opacityVal <= 100 ? opacityVal / 100 : opacityVal;
   return Math.max(0.2, Math.min(1, normalized));
+}
+
+const voiceSliderEl = document.getElementById('voice-slider') as HTMLInputElement | null;
+let voiceSliderDragging = false;
+
+function updateVoiceSliderVisual(value: number): void {
+  const pct = Math.round(Math.max(0, Math.min(100, value)));
+  if (voiceSliderEl) {
+    voiceSliderEl.value = String(pct);
+    voiceSliderEl.style.setProperty('--pct', `${pct}%`);
+  }
+  const label = document.getElementById('voice-value');
+  if (label) label.textContent = `${pct}%`;
+}
+
+const voiceMoodsEl = document.getElementById('voice-moods') as HTMLSelectElement | null;
+const voiceMicEl = document.getElementById('voice-mic') as HTMLSelectElement | null;
+type MicList = { mics: { id: string; name: string }[]; defaultId: string };
+let micList: MicList = { mics: [], defaultId: '' };
+
+function renderMicList(): void {
+  if (!voiceMicEl) return;
+  const chosen = settings.voiceMic ?? '';
+  const def = micList.mics.find((m) => m.id === micList.defaultId)?.name;
+  const rows: [string, string][] = [
+    ['', def ? `${t('menu.voice_mic_default')} (${def})` : t('menu.voice_mic_default')],
+    ...micList.mics.map((m): [string, string] => [m.id, m.name || m.id]),
+  ];
+  if (chosen && !micList.mics.some((m) => m.id === chosen)) rows.push([chosen, t('menu.voice_mic_missing')]);
+  // Leave an open dropdown alone unless something really changed
+  const key = JSON.stringify(rows);
+  if (voiceMicEl.dataset.key !== key) {
+    voiceMicEl.dataset.key = key;
+    voiceMicEl.replaceChildren(...rows.map(([id, name]) => new Option(name, id)));
+  }
+  voiceMicEl.value = chosen;
+}
+
+/** Mics come and go (headset plugged in, virtual mic installed), so ask again while the card is open. */
+async function refreshMicList(): Promise<void> {
+  if (!settings.voiceMouthEnabled || document.hidden || !voiceMicEl?.offsetParent) return;
+  try {
+    micList = await invoke<MicList>('list_mics');
+    renderMicList();
+  } catch {}
+}
+
+/** Live mic bar, so the user can tell whether the mic is heard and tune the sensitivity. */
+function showVoiceLevel(level: number, ok: boolean): void {
+  const bar = document.getElementById('voice-meter-fill');
+  if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, level)).toFixed(3)})`;
+  const noMic = document.getElementById('voice-no-mic');
+  if (noMic) noMic.style.display = ok ? 'none' : '';
 }
 
 function updateOpacitySliderVisual(opacityVal: number | undefined): void {
@@ -2852,6 +2916,13 @@ function syncUI(): void {
   syncPetRuntimeUI();
   syncDisplaySelectorUI();
   setToggleSwitch('sw-mcp', settings.mcpEnabled);
+  setToggleSwitch('sw-voice', Boolean(settings.voiceMouthEnabled));
+  document.getElementById('voice-body')?.classList.toggle('hidden', !settings.voiceMouthEnabled);
+  if (!voiceSliderDragging) updateVoiceSliderVisual(settings.voiceSensitivity ?? 50);
+  if (!settings.voiceMouthEnabled) showVoiceLevel(0, true);
+  if (voiceMoodsEl) voiceMoodsEl.value = String(settings.voiceMoods ?? 1);
+  renderMicList();
+  void refreshMicList();
   setToggleSwitch('sw-ask-bubble', Boolean(settings.mcpEnabled && settings.askBubbleEnabled));
   setToggleSwitch('sw-obs', Boolean(settings.obsEnabled));
   setToggleSwitch('sw-obs-hide', Boolean(settings.obsEnabled && settings.obsHidePet));
@@ -2968,6 +3039,11 @@ function syncUI(): void {
   syncDeskOptions(settings, isMacPlatform(), padUnavailable);
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
+  });
+  const kbTheme = normalizeKeyboardTheme(settings.keyboardTheme);
+  document.getElementById('kb-theme-block')?.classList.toggle('hidden', kbLayout === 'macbook');
+  document.querySelectorAll<HTMLButtonElement>('[data-kbtheme]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kbtheme === kbTheme);
   });
   document.querySelectorAll<HTMLButtonElement>('[data-kborient]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kborient === kbOrient);
@@ -3507,7 +3583,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-character], [data-hoverfade], [data-hudmode], [data-uitheme], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishrule], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-character], [data-hoverfade], [data-hudmode], [data-uitheme], [data-kblayout], [data-kbtheme], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -3673,6 +3749,11 @@ async function bootstrap(): Promise<void> {
       const finish = target.dataset.finish;
       if (finish === 'black' || finish === 'white') {
         void applySettingsPatch({ whiteKeyboard: finish === 'white' });
+        return;
+      }
+
+      if (target.dataset.kbtheme) {
+        void applySettingsPatch({ keyboardTheme: normalizeKeyboardTheme(target.dataset.kbtheme) });
         return;
       }
 
@@ -3857,6 +3938,9 @@ async function bootstrap(): Promise<void> {
         }
         case 'toggle-mcp':
           void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
+          break;
+        case 'toggle-voice':
+          void applySettingsPatch({ voiceMouthEnabled: !settings.voiceMouthEnabled });
           break;
         case 'toggle-ask-bubble':
           void applySettingsPatch({ askBubbleEnabled: !settings.askBubbleEnabled });
@@ -4925,6 +5009,7 @@ async function bootstrap(): Promise<void> {
   });
   syncUI();
   renderFooterUpdateState();
+  document.documentElement.classList.add('menu-ready');
   await initMenuVisitDrawer(inTauri);
   switchTab(activeTab, false);
   resolveInitReady();
@@ -5436,6 +5521,26 @@ async function bootstrap(): Promise<void> {
     });
   }
 
+  window.setInterval(() => void refreshMicList(), 1500);
+  voiceMicEl?.addEventListener('change', () => {
+    void applySettingsPatch({ voiceMic: voiceMicEl.value });
+  });
+
+  voiceMoodsEl?.addEventListener('change', () => {
+    void applySettingsPatch({ voiceMoods: Number(voiceMoodsEl.value) });
+  });
+
+  if (voiceSliderEl) {
+    voiceSliderEl.addEventListener('input', () => {
+      voiceSliderDragging = true;
+      updateVoiceSliderVisual(Number(voiceSliderEl.value));
+    });
+    voiceSliderEl.addEventListener('change', () => {
+      voiceSliderDragging = false;
+      void applySettingsPatch({ voiceSensitivity: Number(voiceSliderEl.value) });
+    });
+  }
+
   if (opacitySliderEl) {
     opacitySliderEl.addEventListener('pointerdown', () => {
       opacitySliderDragging = true;
@@ -5523,6 +5628,10 @@ async function bootstrap(): Promise<void> {
         })
         .catch(() => {});
     }
+  });
+
+  await listen<{ level?: number; ok?: boolean }>('kuro-voice', (ev) => {
+    showVoiceLevel(Number(ev.payload?.level) || 0, ev.payload?.ok !== false);
   });
 
   await listen<boolean>('kuro-pet-visibility', (ev) => {
