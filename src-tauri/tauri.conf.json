@@ -59,7 +59,7 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Vietnamese"],
+        "languages": ["English", "Vietnamese"],
         "customLanguageFiles": { "Vietnamese": "windows/Vietnamese.nsh" },
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",

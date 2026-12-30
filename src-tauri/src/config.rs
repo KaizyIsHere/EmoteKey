@@ -613,7 +613,7 @@ pub fn normalize_fps_cap(raw: u16) -> u16 {
 }
 
 pub fn default_language() -> String {
-    "vi-VN".to_string()
+    "auto".to_string()
 }
 
 pub fn default_treat_flavor() -> String {

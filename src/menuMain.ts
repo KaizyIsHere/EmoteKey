@@ -397,7 +397,7 @@ let settings: AppSettings = {
   character: 'kei',
   hoverFadeMode: 'off',
   fpsCap: 0,
-  language: 'vi-VN',
+  language: 'auto',
   treatFlavor: 'chicken',
   treatFedCount: 0,
   companionMode: 'clingy',

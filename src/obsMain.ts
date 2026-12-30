@@ -843,7 +843,7 @@ let currentSettings: ObsAppSettings = {
   tabletMode: 'auto',
   obsEyeAnchor: DEFAULT_OBS_EYE_ANCHOR,
   liveChromaColor: 'blue',
-  language: 'vi-VN',
+  language: 'auto',
 };
 
 let lastObsMouseNX: number | null = null;
