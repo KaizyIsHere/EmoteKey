@@ -9,6 +9,7 @@ Bạn nhỏ ngồi trên màn hình, gõ phím và bấm chuột theo bạn. Dà
 ## Có gì trong app
 
 - 4 nhân vật: Rùa, Mèo (6 màu lông), Cá voi, Claude
+- Thêm Miku và Teto bằng gói tải riêng, miễn phí, ở mục [Releases](https://github.com/KaizyIsHere/EmoteKey/releases/latest)
 - 13 loại tiếng switch bàn phím cơ
 - 10 bộ phím, chuột đổi màu theo
 - Miệng cử động theo giọng nói; hét thì sợ, quát thì tức (mặc định tắt)
@@ -47,9 +48,12 @@ Thư mục `android` và `src-kylin` giữ nguyên từ KuroCat, EmoteKey không
 - **Mã nguồn:** MIT, Copyright (c) 2026 KuroCat Contributors. Xem [LICENSE](LICENSE).
 - **Hình Cá voi và Claude:** CC BY-NC-SA 4.0, **không dùng cho mục đích thương mại**. Hai bộ hình này không theo giấy phép MIT.
 - **Rùa:** vẽ lại từ Google Noto Emoji, Apache 2.0.
+- **Gói Miku, Teto:** tác phẩm của người hâm mộ, không chính thức, có dùng công cụ AI, chỉ phát miễn phí, **không dùng cho mục đích thương mại**. Hình không nằm trong app hay mã nguồn này và không theo giấy phép MIT.
+  - この作品はピアプロ・キャラクター・ライセンスに基づいてクリプトン・フューチャー・メディア株式会社のキャラクター「初音ミク」を描いたものです。 Hatsune Miku, © Crypton Future Media, Inc. 2007, [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/)
+  - 重音テト © 線 / 小山乃舞世 / TWINDRILL
 - Tác giả và nguồn của từng hình, âm thanh: xem [NOTICE.txt](NOTICE.txt).
 
-Claude là nhân vật fan không chính thức. EmoteKey không do Anthropic làm, bảo trợ hay liên kết. EmoteKey cũng không phải bản chính thức của KuroCat.
+Claude là nhân vật fan không chính thức. EmoteKey không do Anthropic làm, bảo trợ hay liên kết. EmoteKey cũng không phải bản chính thức của KuroCat, và không liên kết với Crypton Future Media hay TWINDRILL.
 
 ---
 
@@ -60,6 +64,7 @@ A little friend that sits on your screen, typing and clicking along with you. Fr
 ## Features
 
 - 4 characters: Turtle, Cat (6 coats), Whale, Claude
+- Miku and Teto as free, separate packs on the [Releases](https://github.com/KaizyIsHere/EmoteKey/releases/latest) page
 - 13 mechanical key switch sounds
 - 10 keycap sets with a matching mouse
 - Mouth moves with your voice; screams scare it, shouts make it angry (off by default)
@@ -98,6 +103,9 @@ The `android` and `src-kylin` folders come from KuroCat. EmoteKey does not use t
 - **Source code:** MIT, Copyright (c) 2026 KuroCat Contributors. See [LICENSE](LICENSE).
 - **Whale and Claude artwork:** CC BY-NC-SA 4.0, **no commercial use**. This artwork is not covered by the MIT License.
 - **Turtle:** redrawn from Google Noto Emoji, Apache 2.0.
+- **Miku and Teto packs:** unofficial fan works made with the help of AI tools, free of charge, **no commercial use**. The artwork is not in the app or this source code and is not covered by the MIT License.
+  - Hatsune Miku, © Crypton Future Media, Inc. 2007, [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), used under the Piapro Character License
+  - Kasane Teto (重音テト) © 線 / 小山乃舞世 / TWINDRILL
 - Authors and sources for all artwork and sound: see [NOTICE.txt](NOTICE.txt).
 
-Claude is an unofficial fan character. EmoteKey is not made, sponsored or endorsed by Anthropic, and it is not an official KuroCat release.
+Claude is an unofficial fan character. EmoteKey is not made, sponsored or endorsed by Anthropic, it is not an official KuroCat release, and it is not affiliated with Crypton Future Media or TWINDRILL.

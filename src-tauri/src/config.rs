@@ -508,23 +508,54 @@ const KEI_PARTS: [&str; 9] = [
 const KEI_EXTRA_PARTS: [&str; 1] = ["scared"];
 const MAX_KEI_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
 
-fn is_complete_kei_dir(dir: &Path) -> bool {
-    KEI_PARTS.iter().all(|part| {
-        fs::metadata(dir.join(format!("kei_{part}.webp")))
+fn is_complete_pack(dir: &Path, id: &str, parts: &[&str]) -> bool {
+    parts.iter().all(|part| {
+        fs::metadata(dir.join(format!("{id}_{part}.webp")))
             .map(|m| m.is_file() && m.len() > 0 && m.len() <= MAX_KEI_IMAGE_BYTES)
             .unwrap_or(false)
     })
 }
 
-fn kei_dir() -> Option<PathBuf> {
+fn pack_dir(id: &str, parts: &[&str]) -> Option<PathBuf> {
     let beside_exe = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
     [beside_exe, Some(app_data_dir())]
         .into_iter()
         .flatten()
-        .map(|base| base.join("nhan-vat").join("kei"))
-        .find(|dir| is_complete_kei_dir(dir))
+        .map(|base| base.join("nhan-vat").join(id))
+        .find(|dir| is_complete_pack(dir, id, parts))
+}
+
+fn kei_dir() -> Option<PathBuf> {
+    pack_dir("kei", &KEI_PARTS)
+}
+
+/// Goi nhan vat fan tai rieng, dat canh Kei. Danh sach lop phai khop FAN_PACKS trong character.ts.
+const FAN_PACKS: [(&str, &[&str]); 2] = [
+    (
+        "miku",
+        &["mo", "nham", "cuoi", "truoc", "hocmat", "tocL", "tocR", "dongtu", "may", "tuc", "saomat"],
+    ),
+    (
+        "teto",
+        &["mo", "nham", "cuoi", "truoc", "hocmat", "tocL", "tocR", "dongtu", "may", "tuc", "saomat", "chom"],
+    ),
+];
+
+fn fan_pack_dir(id: &str) -> Option<PathBuf> {
+    let (id, parts) = FAN_PACKS.iter().find(|(name, _)| *name == id)?;
+    pack_dir(id, parts)
+}
+
+pub fn has_fan_pack(id: &str) -> bool {
+    fan_pack_dir(id).is_some()
+}
+
+pub fn load_fan_image(id: &str, part: &str) -> Option<Vec<u8>> {
+    let (_, parts) = FAN_PACKS.iter().find(|(name, _)| *name == id)?;
+    let part = parts.iter().find(|p| **p == part)?;
+    fs::read(fan_pack_dir(id)?.join(format!("{id}_{part}.webp"))).ok()
 }
 
 pub fn has_kei() -> bool {
@@ -540,11 +571,11 @@ pub fn load_kei_image(part: &str) -> Option<Vec<u8>> {
 }
 
 pub fn default_character() -> String {
-    character_or_default("", has_kei())
+    character_or_default("", has_kei(), has_fan_pack)
 }
 
 pub fn normalize_character(raw: &str) -> String {
-    character_or_default(raw, has_kei())
+    character_or_default(raw, has_kei(), has_fan_pack)
 }
 
 /// Meo dung cac giong co san; Kei, rua va ca voi luon di voi "dafeiyu" (kieu ve hinh roi).
@@ -560,9 +591,15 @@ pub fn breed_for_character(character: &str, breed: &str) -> String {
     }
 }
 
-fn character_or_default(raw: &str, has_kei: bool) -> String {
+fn character_or_default(raw: &str, has_kei: bool, has_fan: impl Fn(&str) -> bool) -> String {
     for id in ["meo", "cavoi", "claude"] {
         if raw.trim().eq_ignore_ascii_case(id) {
+            return id.to_string();
+        }
+    }
+    // Go goi fan ra thi ve lai nhan vat mac dinh.
+    for (id, _) in FAN_PACKS {
+        if raw.trim().eq_ignore_ascii_case(id) && has_fan(id) {
             return id.to_string();
         }
     }
@@ -1874,17 +1911,17 @@ mod tests {
 
     #[test]
     fn character_follows_kei_folder_and_round_trips() {
-        assert_eq!(character_or_default(" RUA ", true), "rua");
-        assert_eq!(character_or_default("kei", true), "kei");
-        assert_eq!(character_or_default("", true), "kei");
-        assert_eq!(character_or_default("kei", false), "rua");
-        assert_eq!(character_or_default("unknown", false), "rua");
-        assert_eq!(character_or_default("Meo", false), "meo");
-        assert_eq!(character_or_default("CaVoi", true), "cavoi");
-        assert_eq!(character_or_default("cavoi", false), "cavoi");
+        assert_eq!(character_or_default(" RUA ", true, |_| false), "rua");
+        assert_eq!(character_or_default("kei", true, |_| false), "kei");
+        assert_eq!(character_or_default("", true, |_| false), "kei");
+        assert_eq!(character_or_default("kei", false, |_| false), "rua");
+        assert_eq!(character_or_default("unknown", false, |_| false), "rua");
+        assert_eq!(character_or_default("Meo", false, |_| false), "meo");
+        assert_eq!(character_or_default("CaVoi", true, |_| false), "cavoi");
+        assert_eq!(character_or_default("cavoi", false, |_| false), "cavoi");
         assert_eq!(breed_for_character("cavoi", "calico"), "dafeiyu");
-        assert_eq!(character_or_default("Claude", true), "claude");
-        assert_eq!(character_or_default("claude", false), "claude");
+        assert_eq!(character_or_default("Claude", true, |_| false), "claude");
+        assert_eq!(character_or_default("claude", false, |_| false), "claude");
         assert_eq!(breed_for_character("claude", "calico"), "dafeiyu");
         assert_eq!(breed_for_character("meo", "dafeiyu"), "orange-tabby");
         assert_eq!(breed_for_character("meo", "calico"), "calico");
@@ -1893,15 +1930,22 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!("emotekey-kei-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        assert!(!is_complete_kei_dir(&dir));
+        assert!(!is_complete_pack(&dir, "kei", &KEI_PARTS));
         for part in KEI_PARTS {
             fs::write(dir.join(format!("kei_{part}.webp")), b"x").unwrap();
         }
-        assert!(is_complete_kei_dir(&dir));
+        assert!(is_complete_pack(&dir, "kei", &KEI_PARTS));
         fs::remove_file(dir.join("kei_brow.webp")).unwrap();
-        assert!(!is_complete_kei_dir(&dir));
+        assert!(!is_complete_pack(&dir, "kei", &KEI_PARTS));
         fs::remove_dir_all(&dir).unwrap();
         assert!(load_kei_image("../settings").is_none());
+        assert_eq!(character_or_default("Miku", false, |id| id == "miku"), "miku");
+        assert_eq!(character_or_default("teto", true, |_| true), "teto");
+        assert_eq!(character_or_default("miku", false, |_| false), "rua");
+        assert_eq!(character_or_default("teto", true, |id| id == "miku"), "kei");
+        assert!(load_fan_image("miku", "../miku_mo").is_none());
+        assert!(load_fan_image("../kei", "mo").is_none());
+        assert!(!has_fan_pack("kei"));
 
         let mut s = AppSettings::default();
         s.character = "rua".into();

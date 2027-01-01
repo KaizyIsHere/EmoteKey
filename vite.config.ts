@@ -9,13 +9,13 @@ const NOT_IN_KEI =
 export default defineConfig({
   plugins: [
     {
-      // Chi cho may chu thu: hinh Kei nam ngoai ma nguon, app that doc bang Rust (config.rs).
+      // Chi cho may chu thu: hinh Kei va goi fan nam ngoai ma nguon, app that doc bang Rust (config.rs).
       name: 'kei-dev',
       configureServer(server) {
-        server.middlewares.use('/nhan-vat/kei/', (req, res, next) => {
-          const name = path.basename((req.url ?? '').split('?')[0]);
-          const file = path.resolve(__dirname, '../nhan-vat/kei', name);
-          if (!/^kei_\w+\.webp$/.test(name) || !fs.existsSync(file)) return next();
+        server.middlewares.use('/nhan-vat/', (req, res, next) => {
+          const m = /^\/(kei|miku|teto)\/(\1_\w+\.webp)$/.exec((req.url ?? '').split('?')[0]);
+          const file = m ? path.resolve(__dirname, '../nhan-vat', m[1], m[2]) : '';
+          if (!file || !fs.existsSync(file)) return next();
           res.setHeader('Content-Type', 'image/webp');
           res.end(fs.readFileSync(file));
         });

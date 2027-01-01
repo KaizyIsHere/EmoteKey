@@ -1,4 +1,4 @@
-import { loadKeiPack, normalizeCharacter } from './character';
+import { loadCharacterPacks, normalizeCharacter } from './character';
 import type { PadPoint } from './trackpad';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -155,7 +155,7 @@ const liveSwatchButtons = Array.from(
 );
 const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
 const engine = new KuroCatEngine(canvas);
-void loadKeiPack().then(() =>
+void loadCharacterPacks().then(() =>
   engine.setCharacter(normalizeCharacter((currentSettings as { character?: string }).character)),
 );
 

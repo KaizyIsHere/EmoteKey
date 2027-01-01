@@ -27,6 +27,7 @@ import { KeiRenderer, type VoiceTone } from './keiRenderer';
 import { RuaRenderer } from './ruaRenderer';
 import { CaVoiRenderer } from './caVoiRenderer';
 import { ClaudeRenderer } from './claudeRenderer';
+import { MikuRenderer, TetoRenderer } from './vocaloidRenderer';
 
 import { normalizeCharacter, type CharacterId } from './character';
 import { AnimeChibi2DRenderer } from './animeChibi2dRenderer';
@@ -490,7 +491,10 @@ export class KuroCatEngine {
     if (id === this.characterId) return;
     this.dafeiyu.releaseSprites();
     this.characterId = id;
-    this.dafeiyu = id === 'kei' ? new KeiRenderer() : id === 'cavoi' ? new CaVoiRenderer() : id === 'claude' ? new ClaudeRenderer() : new RuaRenderer();
+    const kinds: Partial<Record<CharacterId, new () => KeiRenderer>> = {
+      kei: KeiRenderer, cavoi: CaVoiRenderer, claude: ClaudeRenderer, miku: MikuRenderer, teto: TetoRenderer,
+    };
+    this.dafeiyu = new (kinds[id] ?? RuaRenderer)();
     this.wakeAction();
   }
 

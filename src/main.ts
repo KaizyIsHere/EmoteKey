@@ -1,5 +1,5 @@
 import type { VoiceTone } from './keiRenderer';
-import { loadKeiPack, normalizeCharacter, type CharacterId } from './character';
+import { loadCharacterPacks, normalizeCharacter, type CharacterId } from './character';
 import './pet.css';
 import { applyUiTheme } from './uiTheme';
 import { copyTextToClipboard as copyPlainTextToClipboard } from './clipboardText';
@@ -8018,7 +8018,7 @@ function syncEngine3DState(): void {
 function currentCharacter(): CharacterId {
   // Xem thu tren trinh duyet: them ?nv=rua vao dia chi
   const nv = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('nv') : null;
-  if (nv === 'rua' || nv === 'cavoi' || nv === 'claude') return nv;
+  if (nv === 'rua' || nv === 'cavoi' || nv === 'claude' || nv === 'miku' || nv === 'teto') return nv;
   return normalizeCharacter(settings.character);
 }
 
@@ -10045,7 +10045,7 @@ async function bootstrap(): Promise<void> {
       invoke<unknown>('get_fishing_state').catch(() => null),
       invoke<unknown>('get_knitting_state').catch(() => null),
       invoke<string>('sync_client_uid', { uid: localVisitUid }).catch(() => ''),
-      loadKeiPack(),
+      loadCharacterPacks(),
     ]);
     if (syncedVisitUid && isCanonicalOwnUid(syncedVisitUid) && syncedVisitUid !== localVisitUid) {
       saveVisitUid(syncedVisitUid);

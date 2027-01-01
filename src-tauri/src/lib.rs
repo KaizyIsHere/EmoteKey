@@ -2176,6 +2176,18 @@ fn load_kei_image(part: String) -> Result<tauri::ipc::Response, String> {
 }
 
 #[tauri::command]
+fn has_fan_pack(id: String) -> bool {
+    config::has_fan_pack(&id)
+}
+
+#[tauri::command]
+fn load_fan_image(id: String, part: String) -> Result<tauri::ipc::Response, String> {
+    config::load_fan_image(&id, &part)
+        .map(tauri::ipc::Response::new)
+        .ok_or_else(|| "missing character image".to_string())
+}
+
+#[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> AppSettings {
     state.settings.lock().unwrap().clone()
 }
@@ -14879,6 +14891,8 @@ pub fn run() {
             obs::load_local_whale_avatar,
             has_kei_pack,
             load_kei_image,
+            has_fan_pack,
+            load_fan_image,
             get_settings,
             trackpad_unavailable,
             get_resolved_locale,

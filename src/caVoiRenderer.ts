@@ -106,6 +106,11 @@ export class CaVoiRenderer extends KeiRenderer {
     }
   }
 
+  protected layerImage(name: string): HTMLImageElement | null {
+    const img = this.layers?.[name];
+    return img?.complete && img.naturalWidth > 0 ? img : null;
+  }
+
   /** Ve mot lop roi, xoay quanh (px, py). */
   protected drawLayer(ctx: CanvasRenderingContext2D, name: string, px: number, py: number, ang: number, dx = 0, dy = 0): void {
     const img = this.layers?.[name];
@@ -131,9 +136,9 @@ export class CaVoiRenderer extends KeiRenderer {
   protected readonly brows: { readonly L: readonly [number, number]; readonly R: readonly [number, number] } = { L: [85, 112], R: [133.5, 111] };
 
   /** Xoa long may cu roi ve lai theo cam xuc. */
-  private drawFeelingBrows(ctx: CanvasRenderingContext2D): void {
+  protected drawFeelingBrows(ctx: CanvasRenderingContext2D, erase = true): void {
     const angry = this.rage > 0.5;
-    this.drawLayer(ctx, 'may', 0, 0, 0);
+    if (erase) this.drawLayer(ctx, 'may', 0, 0, 0);
     ctx.fillStyle = this.browInk;
     for (const [side, [x, y]] of [[-1, this.brows.L], [1, this.brows.R]] as const) {
       ctx.save();
@@ -266,7 +271,9 @@ export class CaVoiRenderer extends KeiRenderer {
 
   protected override renderLiveEyes(ctx: CanvasRenderingContext2D, gazeX: number, gazeY: number, sparkle = false): void {
     const mask = this.eyeMaskImg;
-    const iris = this.layers?.dongtu;
+    // Lop saomat: dong tu khong co dom sang, de ngoi sao khong chong len dom cu
+    const starry = sparkle && this.fear <= 0.5 && this.rage <= 0.5 ? this.layerImage('saomat') : null;
+    const iris = starry ?? this.layers?.dongtu;
     if (!mask?.complete || mask.naturalWidth <= 0 || !iris?.complete || iris.naturalWidth <= 0) return;
     const c = (this.eyeCanvas ??= Object.assign(document.createElement('canvas'), { width: 672, height: 834 }));
     const e = c.getContext('2d');
@@ -305,7 +312,7 @@ export class CaVoiRenderer extends KeiRenderer {
       e.restore();
     }
     e.setTransform(3, 0, 0, 3, 0, 0);
-    if (angry) {
+    if (angry && !this.layers?.tuc) {
       // Mi mat xech xuong phia song mui
       e.lineCap = 'round';
       for (const [side, [ex, ey]] of [[-1, this.eyes.L], [1, this.eyes.R]] as const) {

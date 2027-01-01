@@ -1,4 +1,4 @@
-import { hasKei, loadKeiPack, normalizeCharacter, type CharacterId } from './character';
+import { hasFanPack, hasKei, loadCharacterPacks, normalizeCharacter, type CharacterId } from './character';
 import { catAudio } from './audio';
 import { TYPING_PACKS, normalizeTypingPack } from './typingPacks';
 import './style.css';
@@ -753,7 +753,7 @@ function getAboutCopy(): AboutCopy {
       btnTitle: 'Giới thiệu',
       title: 'EmoteKey, by Kaizy',
       sub: 'Phát triển từ KuroCat của qianyiai (giấy phép MIT).',
-      credits: [...(hasKei() ? ['Nhân vật Kei © Kaizy, không thuộc giấy phép MIT. Hình tạo bằng EmoteLab.'] : []), ...ABOUT_CREDITS_VI],
+      credits: [...(hasKei() ? ['Nhân vật Kei © Kaizy, không thuộc giấy phép MIT. Hình tạo bằng EmoteLab.'] : []), ...fanCredits(true), ...ABOUT_CREDITS_VI],
       ghBtn: 'Mã nguồn gốc KuroCat ↗',
     };
   }
@@ -761,7 +761,7 @@ function getAboutCopy(): AboutCopy {
     btnTitle: 'About',
     title: 'EmoteKey, by Kaizy',
     sub: 'Built on KuroCat by qianyiai (MIT License).',
-    credits: [...(hasKei() ? ['The Kei character © Kaizy, not covered by the MIT License. Made with EmoteLab.'] : []), ...ABOUT_CREDITS_EN],
+    credits: [...(hasKei() ? ['The Kei character © Kaizy, not covered by the MIT License. Made with EmoteLab.'] : []), ...fanCredits(false), ...ABOUT_CREDITS_EN],
     ghBtn: 'Original KuroCat source ↗',
   };
 }
@@ -782,6 +782,26 @@ function syncTypingPackSelect(): void {
     );
   }
   typingPackSelectEl.value = normalizeTypingPack(settings.typingSoundPack);
+}
+
+/** Ghi cong bat buoc cua goi nhan vat fan, chi hien khi may co goi. */
+function fanCredits(vi: boolean): string[] {
+  const out: string[] = [];
+  if (hasFanPack('miku')) {
+    out.push(
+      vi
+        ? 'Gói Miku: fan-made, miễn phí, có dùng AI, không liên kết với Crypton. Hatsune Miku, © Crypton Future Media, Inc. 2007, CC BY-NC 3.0. この作品はピアプロ・キャラクター・ライセンスに基づいてクリプトン・フューチャー・メディア株式会社のキャラクター「初音ミク」を描いたものです。'
+        : 'Miku pack: free fan work, made with AI tools, not affiliated with Crypton. Hatsune Miku, © Crypton Future Media, Inc. 2007, CC BY-NC 3.0. この作品はピアプロ・キャラクター・ライセンスに基づいてクリプトン・フューチャー・メディア株式会社のキャラクター「初音ミク」を描いたものです。',
+    );
+  }
+  if (hasFanPack('teto')) {
+    out.push(
+      vi
+        ? 'Gói Teto: fan-made, miễn phí, có dùng AI, không liên kết với TWINDRILL. 重音テト © 線 / 小山乃舞世 / TWINDRILL.'
+        : 'Teto pack: free fan work, made with AI tools, not affiliated with TWINDRILL. 重音テト © 線 / 小山乃舞世 / TWINDRILL.',
+    );
+  }
+  return out;
 }
 
 const ABOUT_CREDITS_VI: string[] = [
@@ -3253,6 +3273,12 @@ function syncUI(): void {
   });
   // Khong co thu muc Kei thi chi con rua, khong can muc chon.
   document.querySelector('[data-character="kei"]')?.classList.toggle('hidden', !hasKei());
+  for (const id of ['miku', 'teto']) document.querySelector(`[data-character="${id}"]`)?.classList.toggle('hidden', !hasFanPack(id));
+  const seg = document.getElementById('character-seg');
+  if (seg) {
+    const shown = seg.querySelectorAll('.seg-btn:not(.hidden)').length;
+    seg.style.gridTemplateColumns = `repeat(${shown > 5 ? Math.ceil(shown / 2) : shown}, auto)`;
+  }
   const isMeo = normalizeCharacter(settings.character) === 'meo';
   document.getElementById('cat-fur-row')?.classList.toggle('hidden', !isMeo);
   document.querySelectorAll<HTMLButtonElement>('#cat-fur-row [data-breed]').forEach((btn) => {
@@ -3670,7 +3696,7 @@ async function bootstrap(): Promise<void> {
       }
 
       const characterAttr = target.dataset.character;
-      if (characterAttr === 'kei' || characterAttr === 'rua' || characterAttr === 'meo' || characterAttr === 'cavoi' || characterAttr === 'claude') {
+      if (characterAttr === 'kei' || characterAttr === 'rua' || characterAttr === 'meo' || characterAttr === 'cavoi' || characterAttr === 'claude' || characterAttr === 'miku' || characterAttr === 'teto') {
         const catBreed =
           characterAttr !== 'meo' ? 'dafeiyu' : settings.character === 'meo' ? settings.catBreed : 'orange-tabby';
         void applySettingsPatch({ character: characterAttr, catBreed });
@@ -4619,7 +4645,7 @@ async function bootstrap(): Promise<void> {
   let inTauri = true;
   let loadedWardrobeState: WardrobeState | null = null;
   try {
-    await loadKeiPack(false);
+    await loadCharacterPacks(false);
     const [
       loadedSettings,
       loadedCats,
