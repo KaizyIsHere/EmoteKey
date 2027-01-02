@@ -123,10 +123,21 @@
       #style-card:not(:has(#crown-row:not(.hidden), #diamond-crown-row:not(.hidden), #twin-crown-row:not(.hidden),
         #santa-hat-row:not(.hidden), #christmas-scarf-row:not(.hidden))) { display: none !important; }
       .about-credits li + li { margin-top: 5px; }
-      #character-seg { grid-template-columns: repeat(5, auto); width: auto; max-width: 82%; }
-      #character-seg:has([data-character="kei"].hidden) { grid-template-columns: repeat(4, auto); }
-      #character-seg .seg-btn { padding-inline: 9px; }
+      #character-card > .setting-row { flex-direction: column; align-items: stretch; gap: 6px; }
+      #character-seg { grid-template-columns: repeat(4, auto); width: 100%; max-width: 100%; }
+      #character-seg .seg-btn { padding-inline: 4px; }
       #character-seg .seg-btn.hidden { display: none; }
+      #character-seg [data-pack] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #menu-version { margin-right: auto; align-self: center; font-size: 10.5px; opacity: 0.7; white-space: nowrap; }
+      #pack-row { display: flex; gap: 6px; }
+      #pack-row button { flex: 1; min-width: 0; padding: 6px 8px; border: 1px dashed color-mix(in srgb, currentColor 32%, transparent); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #pack-row button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+      #pack-row button:disabled { opacity: 0.5; cursor: default; }
+      #pack-row button.hidden, #pack-status.hidden { display: none; }
+      #btn-pack-remove { border-style: solid; }
+      #pack-row #btn-pack-remove.armed { white-space: normal; border-color: #d6453d; color: #d6453d; }
+      #pack-status { font-size: 11px; line-height: 1.4; opacity: 0.85; overflow-wrap: anywhere; }
+      #pack-status.bad { color: #d6453d; opacity: 1; }
       #cat-fur-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 10px 10px; }
       #kb-theme-block { padding: 6px 0; }
       #kb-theme-block.hidden { display: none; }
@@ -141,6 +152,7 @@
       <!-- Top Bar -->
       <div class="menu-header-row">
         <div class="menu-header" id="menu-header">⭐ EmoteKey</div>
+        <span id="menu-version"></span>
         <div class="menu-header-actions">
           <button
             class="header-icon-btn hidden"
@@ -289,9 +301,17 @@
                 <button class="seg-btn" data-character="meo" data-i18n="menu.character_cat" type="button">猫</button>
                 <button class="seg-btn" data-character="cavoi" data-i18n="menu.character_whale" type="button">鲸鱼娘</button>
                 <button class="seg-btn" data-character="claude" type="button">Claude</button>
-                <button class="seg-btn hidden" data-character="miku" type="button">Miku</button>
-                <button class="seg-btn hidden" data-character="teto" type="button">Teto</button>
+                <button class="seg-btn" data-character="capy" type="button">Capybara</button>
+                <button class="seg-btn" data-character="cao" data-i18n="menu.character_fox" type="button">狐狸</button>
+                <button class="seg-btn" data-character="canhcut" data-i18n="menu.character_penguin" type="button">企鹅</button>
+                <button class="seg-btn" data-character="tho" data-i18n="menu.character_rabbit" type="button">兔子</button>
               </div>
+              <div id="pack-row">
+                <button id="btn-pack-add" type="button" data-i18n="menu.pack_add" data-i18n-title="menu.pack_add_title" title="">添加角色</button>
+                <button id="btn-pack-remove" class="hidden" type="button"></button>
+                <input id="pack-file" type="file" accept=".zip,application/zip" hidden />
+              </div>
+              <div id="pack-status" class="hidden" role="status"></div>
             </div>
             <div class="hidden" id="cat-fur-row">
                 <button class="breed-pill" data-breed="orange-tabby" type="button"><span class="breed-swatch" style="background: #f2a452"></span><span class="breed-pill-label" data-i18n="breeds.orange-tabby"></span></button>

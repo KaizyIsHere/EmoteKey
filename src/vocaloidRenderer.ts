@@ -1,10 +1,13 @@
 import type { KeiRenderer } from './keiRenderer';
 import { CaVoiRenderer, clamp } from './caVoiRenderer';
-import { fanImageUrl, type FanPackId } from './character';
+import { createDrawnRenderer } from './netDamRenderer';
+import { fanImageUrl, type PackInfo, type PackRig } from './character';
 
-function packSources(id: FanPackId, extra: string[] = []) {
+const BODY = ['mo', 'nham', 'cuoi', 'truoc', 'hocmat'];
+
+function packSources(id: string, parts: readonly string[] = ['tocL', 'tocR', 'dongtu', 'may', 'tuc', 'saomat']) {
   const u = (part: string) => fanImageUrl(id, part);
-  const layers = Object.fromEntries(['tocL', 'tocR', 'dongtu', 'may', 'tuc', 'saomat', ...extra].map((part) => [part, u(part)]));
+  const layers = Object.fromEntries(parts.filter((part) => !BODY.includes(part)).map((part) => [part, u(part)]));
   return { mo: u('mo'), nham: u('nham'), cuoi: u('cuoi'), truoc: u('truoc'), hocmat: u('hocmat'), layers };
 }
 
@@ -14,6 +17,8 @@ function packSources(id: FanPackId, extra: string[] = []) {
  */
 abstract class VocaloidRenderer extends CaVoiRenderer {
   protected override readonly armExtra: number = 26;
+  /** Tay ao lien tu vai (kieu Co ca voi) thay cho ong tay roi, ho bap tay. */
+  protected readonly longSleeves: boolean = false;
   /** Goc xoay cua hai bim toc va do nay (toa do sprite 224x278). */
   protected abstract readonly tails: { readonly L: readonly [number, number]; readonly R: readonly [number, number]; readonly swing: number };
   protected abstract readonly cloth: { readonly sleeve: string; readonly shade: string; readonly trim: string; readonly dots: string };
@@ -22,7 +27,7 @@ abstract class VocaloidRenderer extends CaVoiRenderer {
     veins: [[158, 66, 18, 0.35, 0], [56, 74, 12, -0.1, 1.6]],
   };
 
-  /** Lop toc rong 336 don vi: them 56 moi ben so voi khung 224. */
+  /** Lop toc rong 224 hoac 336 don vi (them 56 moi ben so voi khung). */
   protected drawTail(ctx: CanvasRenderingContext2D, name: 'tocL' | 'tocR', ang: number): void {
     const img = this.layerImage(name);
     if (!img) return;
@@ -30,7 +35,8 @@ abstract class VocaloidRenderer extends CaVoiRenderer {
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(ang);
-    ctx.drawImage(img, -px - 56, -py, 336, 278);
+    const w = img.naturalWidth / 4;
+    ctx.drawImage(img, -px - (w - 224) / 2, -py, w, 278);
     ctx.restore();
   }
 
@@ -60,6 +66,7 @@ abstract class VocaloidRenderer extends CaVoiRenderer {
     side: 'left' | 'right',
     maxLen: number,
   ): void {
+    if (this.longSleeves) return super.drawSleeve(ctx, sx, sy, tx, ty, side, maxLen);
     if (!this.ready()) return;
     const { ux, uy, len } = this.handPoint(sx, sy, tx, ty, maxLen);
     const nx = -uy;
@@ -158,7 +165,7 @@ abstract class VocaloidRenderer extends CaVoiRenderer {
     maxLen: number,
     scale = 1,
   ): void {
-    if (ty < sy - 6) this.drawSleeve(ctx, sx, sy, tx, ty, side, maxLen);
+    if (!this.longSleeves && ty < sy - 6) this.drawSleeve(ctx, sx, sy, tx, ty, side, maxLen);
     super.drawHand(ctx, sx, sy, tx, ty, side, squash, maxLen, scale);
   }
 }
@@ -188,7 +195,7 @@ export class TetoRenderer extends VocaloidRenderer {
   protected override readonly face: KeiRenderer['face'] = {
     coverL: [0.404, 0.515], coverR: [0.629, 0.504], cheekL: 0.392, cheekR: 0.644, cheekY: 0.59, chin: [0.505, 0.632],
   };
-  protected override readonly sources = packSources('teto', ['chom']);
+  protected override readonly sources = packSources('teto', ['tocL', 'tocR', 'dongtu', 'may', 'tuc', 'saomat', 'chom']);
   protected override readonly ink: string = '#3a1624';
   protected override readonly skin: string = '#feeee8';
   protected override readonly browInk: string = '#5a1c2e';
@@ -203,4 +210,53 @@ export class TetoRenderer extends VocaloidRenderer {
     const sway = Math.sin(this.tail.wagPhaseY * 0.5) * 0.02;
     this.drawLayer(ctx, 'chom', 117, 51, clamp(this.hairAng * 1.3 + this.hit * 0.05 + sway, 0.24));
   }
+}
+
+/** Nhan vat bat ky tu goi da nhap: moi vi tri lay tu `nhan-vat.json` trong goi. */
+export function createPackRenderer(pack: PackInfo): KeiRenderer {
+  if (pack.draw) return createDrawnRenderer(pack.draw);
+  if (!pack.rig) return pack.id === 'teto' ? new TetoRenderer() : new MikuRenderer();
+  const r: PackRig = pack.rig;
+  const at = ([x, y]: readonly [number, number]): [number, number] => [x / 224, y / 278];
+  const midX = (r.eyeL[0] + r.eyeR[0]) / 2;
+  const midY = (r.eyeL[1] + r.eyeR[1]) / 2;
+  class PackRenderer extends VocaloidRenderer {
+    protected override readonly anchors: KeiRenderer['anchors'] = {
+      shL: at(r.shoulderL), shR: at(r.shoulderR), eye: at([midX, midY]), crown: at(r.crown),
+      head: at([midX, (r.crown[1] + r.chin[1]) / 2]), fishCrown: at([r.crown[0], r.crown[1] + 10]),
+    };
+    protected override readonly face: KeiRenderer['face'] = {
+      coverL: at(r.eyeL), coverR: at(r.eyeR), cheekL: r.cheekL[0] / 224, cheekR: r.cheekR[0] / 224,
+      cheekY: (r.cheekL[1] + r.cheekR[1]) / 556, chin: at(r.chin),
+    };
+    protected override readonly marks: KeiRenderer['marks'] = {
+      lines: [[36, 66, 22, 92], [24, 150, 28, 182], [190, 66, 204, 92], [200, 150, 196, 182]],
+      veins: [[r.eyeR[0] + 22, midY - 68, 18, 0.35, 0], [r.eyeL[0] - 32, midY - 58, 12, -0.1, 1.6]],
+    };
+    protected override readonly longSleeves = r.sleeves !== 'flare';
+    protected override readonly armExtra: number = r.sleeves === 'flare' ? 26 : 22;
+    protected override readonly longCloth = { sleeve: r.colors.sleeve, trim: r.colors.trim };
+    protected override readonly sources = packSources(pack.id, pack.parts);
+    protected override readonly ink: string = r.colors.ink;
+    protected override readonly skin: string = r.colors.skin;
+    protected override readonly browInk: string = r.colors.brow;
+    protected override readonly brows = { L: r.browL, R: r.browR };
+    protected override readonly mouth = r.mouth;
+    protected override readonly softMouth: boolean = r.mouth.style === 'soft';
+    protected override readonly eyes = { L: r.eyeL, R: r.eyeR, split: midX };
+    protected override readonly tails = { L: r.hairL ?? [60, 150], R: r.hairR ?? [164, 150], swing: r.swing } as const;
+    protected override readonly cloth = { sleeve: r.colors.sleeve, shade: 'rgba(20, 20, 28, 0.3)', trim: r.colors.trim, dots: r.colors.trim };
+
+    protected override drawBackHair(ctx: CanvasRenderingContext2D): void {
+      const sway = Math.sin(this.tail.wagPhaseY * 0.5) * 0.02;
+      super.drawBackHair(ctx);
+      if (r.tuft) this.drawLayer(ctx, 'chom', r.tuft[0], r.tuft[1], clamp(this.hairAng * 1.3 + this.hit * 0.05 + sway, 0.24));
+      // Sau than, truoc toc
+      if (r.tail) {
+        const wag = Math.sin(this.tail.wagPhaseX) * (0.05 + this.typingHeat * 0.05);
+        this.drawLayer(ctx, 'duoi', r.tail[0], r.tail[1], clamp(wag + this.tail.phase * 0.1, 0.15));
+      }
+    }
+  }
+  return new PackRenderer();
 }

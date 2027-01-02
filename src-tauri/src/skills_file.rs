@@ -196,10 +196,10 @@ pub fn save_text_file(
 }
 
 #[cfg(windows)]
-fn build_win_filter_wide(allowed: &[&str]) -> Vec<u16> {
+fn build_win_filter_wide(label: &str, allowed: &[&str]) -> Vec<u16> {
     let patterns: Vec<String> = allowed.iter().map(|e| format!("*.{e}")).collect();
     let joined = patterns.join(";");
-    let label = format!("Text Files ({})", joined);
+    let label = format!("{label} ({joined})");
     let mut wide: Vec<u16> = Vec::new();
     wide.extend(label.encode_utf16());
     wide.push(0);
@@ -241,11 +241,35 @@ struct OpenFileNameW {
 #[link(name = "comdlg32")]
 extern "system" {
     fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+    fn CommDlgExtendedError() -> u32;
     fn GetSaveFileNameW(lpofn: *mut OpenFileNameW) -> i32;
 }
 
 #[cfg(windows)]
 fn show_open_dialog(title: &str, allowed: &[&str]) -> Result<Option<PathBuf>, String> {
+    win_open_dialog(title, "Text Files", allowed, 0)
+}
+
+/// Hop chon file cua rieng app (goi nhan vat .zip, ban nhac .mid/.json). Dung hop cua Windows vi `<input type=file>` cua WebView2
+/// khong mo duoc khi app chay quyen Quan tri. `owner`: cua so goi hop, de hop luon nam tren.
+pub fn pick_app_file(title: &str, exts: &[&str], owner: isize) -> Result<Option<PathBuf>, String> {
+    let title: String = title.trim().chars().take(64).collect();
+    #[cfg(windows)]
+    return win_open_dialog(&title, "EmoteKey", exts, owner);
+    #[cfg(not(windows))]
+    {
+        let _ = owner;
+        show_open_dialog(&title, exts)
+    }
+}
+
+#[cfg(windows)]
+fn win_open_dialog(
+    title: &str,
+    label: &str,
+    allowed: &[&str],
+    owner: isize,
+) -> Result<Option<PathBuf>, String> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
 
@@ -254,13 +278,13 @@ fn show_open_dialog(title: &str, allowed: &[&str]) -> Result<Option<PathBuf>, St
     const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
     const OFN_EXPLORER: u32 = 0x0008_0000;
 
-    let filter = build_win_filter_wide(allowed);
+    let filter = build_win_filter_wide(label, allowed);
     let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     let mut file_buf = vec![0u16; 4096];
 
     let mut ofn = OpenFileNameW {
         l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
-        hwnd_owner: 0,
+        hwnd_owner: owner,
         h_instance: 0,
         lpstr_filter: filter.as_ptr(),
         lpstr_custom_filter: std::ptr::null_mut(),
@@ -286,6 +310,11 @@ fn show_open_dialog(title: &str, allowed: &[&str]) -> Result<Option<PathBuf>, St
 
     let ok = unsafe { GetOpenFileNameW(&mut ofn) };
     if ok == 0 {
+        // 0 = nguoi dung bam Huy; khac 0 = hop khong mo duoc.
+        let code = unsafe { CommDlgExtendedError() };
+        if code != 0 {
+            return Err(format!("dialog 0x{code:04X}"));
+        }
         return Ok(None);
     }
     let len = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
@@ -309,7 +338,7 @@ fn show_save_dialog(
     const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
     const OFN_EXPLORER: u32 = 0x0008_0000;
 
-    let filter = build_win_filter_wide(allowed);
+    let filter = build_win_filter_wide("Text Files", allowed);
     let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     let def_ext_w: Vec<u16> = allowed
         .first()

@@ -25,6 +25,7 @@ import {
   resolvePianoLocale,
   setPianoRuntimeLocale,
 } from './pianoPieceI18n';
+import { pickScoreFile } from './pickScoreFile';
 import { getLocalizedCategoryLabel, pt } from './pianoUiI18n';
 import {
   getDifficultyLabel,
@@ -1387,7 +1388,11 @@ function bindEvents(): void {
     })();
   };
 
-  btnFileEl.addEventListener('click', () => fileInputEl.click());
+  btnFileEl.addEventListener('click', () => {
+    void pickScoreFile(pt('fileDropTitle', curLocale()), fileInputEl)
+      .then((file) => file && processLocalScoreFile(file))
+      .catch((err) => setLocalHint(String(err), true));
+  });
   btnFileEl.addEventListener('dragenter', (ev) => {
     ev.preventDefault();
     btnFileEl.classList.add('drag-over');

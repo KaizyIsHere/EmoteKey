@@ -24,8 +24,8 @@ NHÂN VẬT
   Giấy phép: CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/
   Đã sửa đổi: Kaizy tách thành các lớp rời, bỏ quyển sách, vẽ thêm mắt cười, miệng, tay và chuyển động.
   Các lớp hình đã sửa cũng theo CC BY-NC-SA 4.0.
-- Gói nhân vật tải riêng (Miku, Teto): KHÔNG nằm trong app và không theo giấy phép MIT.
-  Ghi công và điều kiện dùng nằm trong file GHI-CONG.txt của từng gói.
+- Gói nhân vật thêm từ file zip: KHÔNG nằm trong app và không theo giấy phép MIT.
+  Ghi công và điều kiện dùng do người làm từng gói ghi.
 
 ÂM THANH & NHẠC
 - Tiếng piano: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0
@@ -65,8 +65,8 @@ CHARACTERS
   License: CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/
   Modified: split into layers by Kaizy, book removed, with added smiling eyes, mouth, hands and motion.
   The modified layers are also CC BY-NC-SA 4.0.
-- Separate character packs (Miku, Teto): NOT part of the app and not covered by its MIT License.
-  Credits and terms are in the GHI-CONG.txt file of each pack.
+- Character packs added from a zip file: NOT part of the app and not covered by its MIT License.
+  Credits and terms are set by the maker of each pack.
 
 SOUND AND MUSIC
 - Piano: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0

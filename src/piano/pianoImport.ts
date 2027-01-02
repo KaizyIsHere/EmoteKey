@@ -548,6 +548,11 @@ interface RawMidiNote {
   channel: number;
 }
 
+function midiError(zh: string, en: string, vi: string): Error {
+  const loc = resolvePianoLocale();
+  return new Error(loc.startsWith('zh') ? zh : loc.startsWith('vi') ? vi : en);
+}
+
 class BinaryCursor {
   private readonly view: DataView;
   private readonly bytes: Uint8Array;
@@ -563,26 +568,26 @@ class BinaryCursor {
   }
 
   public readU8(): number {
-    if (this.pos >= this.bytes.length) throw new Error('MIDI 文件意外截断');
+    if (this.pos >= this.bytes.length) throw midiError('MIDI 文件意外截断', 'MIDI file is cut short', 'File MIDI bị cụt');
     return this.bytes[this.pos++];
   }
 
   public readU16(): number {
-    if (this.pos + 2 > this.bytes.length) throw new Error('MIDI 文件意外截断');
+    if (this.pos + 2 > this.bytes.length) throw midiError('MIDI 文件意外截断', 'MIDI file is cut short', 'File MIDI bị cụt');
     const v = this.view.getUint16(this.pos, false);
     this.pos += 2;
     return v;
   }
 
   public readU32(): number {
-    if (this.pos + 4 > this.bytes.length) throw new Error('MIDI 文件意外截断');
+    if (this.pos + 4 > this.bytes.length) throw midiError('MIDI 文件意外截断', 'MIDI file is cut short', 'File MIDI bị cụt');
     const v = this.view.getUint32(this.pos, false);
     this.pos += 4;
     return v;
   }
 
   public readAscii(n: number): string {
-    if (this.pos + n > this.bytes.length) throw new Error('MIDI 文件头截断');
+    if (this.pos + n > this.bytes.length) throw midiError('MIDI 文件头截断', 'MIDI file is cut short', 'File MIDI bị cụt');
     let s = '';
     for (let i = 0; i < n; i++) s += String.fromCharCode(this.bytes[this.pos + i]);
     this.pos += n;
@@ -608,7 +613,7 @@ export function parseStandardMidiFile(buf: ArrayBuffer, fileName = 'imported.mid
   const cur = new BinaryCursor(buf);
   const magic = cur.readAscii(4);
   if (magic !== 'MThd') {
-    throw new Error('不是标准的 MIDI (.mid) 文件（缺少 MThd 文件头）');
+    throw midiError('不是标准的 MIDI (.mid) 文件（缺少 MThd 文件头）', 'Not a standard MIDI (.mid) file', 'Đây không phải file MIDI (.mid) chuẩn');
   }
   const hdrLen = cur.readU32();
   const format = cur.readU16();
@@ -617,10 +622,10 @@ export function parseStandardMidiFile(buf: ArrayBuffer, fileName = 'imported.mid
   if (hdrLen > 6) cur.skip(hdrLen - 6);
 
   if (format !== 0 && format !== 1) {
-    throw new Error(`暂不支持的 MIDI 格式 Type ${format}（支持标准 Type 0 / Type 1）`);
+    throw midiError(`暂不支持的 MIDI 格式 Type ${format}（支持标准 Type 0 / Type 1）`, `MIDI Type ${format} is not supported (only Type 0 and 1)`, `Chưa hỗ trợ MIDI Type ${format} (chỉ nhận Type 0 và 1)`);
   }
   if ((division & 0x8000) !== 0) {
-    throw new Error('暂不支持 SMPTE 时间码 MIDI（请使用常规节拍 MIDI）');
+    throw midiError('暂不支持 SMPTE 时间码 MIDI（请使用常规节拍 MIDI）', 'SMPTE-timed MIDI is not supported', 'Chưa hỗ trợ MIDI dùng mã thời gian SMPTE');
   }
   const tpq = Math.max(1, division);
 
@@ -731,7 +736,7 @@ export function parseStandardMidiFile(buf: ArrayBuffer, fileName = 'imported.mid
   }
 
   if (!allNotes.length) {
-    throw new Error('该 MIDI 文件中未检测到钢琴音符（可能仅含打击乐或为空轨）');
+    throw midiError('该 MIDI 文件中未检测到钢琴音符（可能仅含打击乐或为空轨）', 'No piano notes found in this MIDI file', 'File MIDI này không có nốt đàn nào');
   }
 
   // Sort chronologically and normalize start tick to 0

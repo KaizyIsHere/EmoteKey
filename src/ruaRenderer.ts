@@ -1,4 +1,4 @@
-import { KeiRenderer } from './keiRenderer';
+import { KeiRenderer, drawHeart } from './keiRenderer';
 import type { DaFeiYuFishingMetrics, DaFeiYuFishingPose, DaFeiYuLayout } from './dafeiyuRenderer';
 
 /**
@@ -44,6 +44,9 @@ export class RuaRenderer extends KeiRenderer {
     head: [nx(84), ny(150)],
     fishCrown: [nx(84), ny(84)],
   };
+  protected override get nosePoint(): [number, number] {
+    return [nx(66), ny(158)];
+  }
 
   protected override metrics(layout: DaFeiYuLayout) {
     const m = super.metrics(layout);
@@ -486,8 +489,13 @@ export class RuaRenderer extends KeiRenderer {
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
-      ctx.font = '14px sans-serif';
-      ctx.fillText(p.kind === 'heart' ? '💚' : '⭐', p.x, p.y);
+      if (p.kind === 'heart') {
+        ctx.translate(p.x + 7, p.y - 5);
+        drawHeart(ctx, 9);
+      } else {
+        ctx.font = '14px sans-serif';
+        ctx.fillText('⭐', p.x, p.y);
+      }
       ctx.restore();
     }
   }

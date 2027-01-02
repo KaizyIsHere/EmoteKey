@@ -442,13 +442,17 @@ fn load_asset(app: &AppHandle, rel_path: &str) -> Option<(Vec<u8>, String)> {
     {
         return crate::config::load_kei_image(part).map(|bytes| (bytes, "image/webp".to_string()));
     }
-    // Goi nhan vat fan: nhan-vat/<id>/<id>_<lop>.webp
+    if clean_rel == "nhan-vat/danh-sach.json" {
+        let list = serde_json::to_vec(&crate::packs::list()).ok()?;
+        return Some((list, "application/json".to_string()));
+    }
+    // Goi nhan vat tai rieng: nhan-vat/<id>/<id>_<lop>.webp
     if let Some((id, name)) = clean_rel
         .strip_prefix("nhan-vat/")
         .and_then(|rest| rest.split_once('/'))
     {
         let part = name.strip_prefix(id)?.strip_prefix('_')?.strip_suffix(".webp")?;
-        return crate::config::load_fan_image(id, part).map(|bytes| (bytes, "image/webp".to_string()));
+        return crate::packs::load_image(id, part).map(|bytes| (bytes, "image/webp".to_string()));
     }
     if let Some(asset) = app.asset_resolver().get(clean_rel.clone()) {
         return Some((asset.bytes, asset.mime_type));

@@ -61,6 +61,48 @@ interface WaterRipple {
   life: number;
 }
 
+/** Tim do vien dam, co dom sang, tam o (0, 0). */
+export function drawHeart(ctx: CanvasRenderingContext2D, r: number): void {
+  ctx.save();
+  ctx.scale(r, r);
+  ctx.beginPath();
+  ctx.moveTo(0, 0.95);
+  ctx.bezierCurveTo(-0.5, 0.55, -1.1, 0.15, -1.05, -0.35);
+  ctx.bezierCurveTo(-1, -0.95, -0.25, -1, 0, -0.45);
+  ctx.bezierCurveTo(0.25, -1, 1, -0.95, 1.05, -0.35);
+  ctx.bezierCurveTo(1.1, 0.15, 0.5, 0.55, 0, 0.95);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 0.36;
+  ctx.strokeStyle = '#c4161f';
+  ctx.stroke();
+  ctx.fillStyle = '#ff5f6b';
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 214, 218, 0.95)';
+  ctx.beginPath();
+  ctx.ellipse(-0.58, -0.4, 0.17, 0.25, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Xoan oc trang quay tren con mat (Eye1_Spiral cua EmoteLab, ve lai bang net). */
+export function drawEyeSpiral(e: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const spin = performance.now() * 0.0095;
+  e.save();
+  e.lineCap = 'round';
+  e.lineJoin = 'round';
+  e.strokeStyle = '#ffffff';
+  e.lineWidth = r * 0.265;
+  e.beginPath();
+  for (let k = 0; k <= 64; k++) {
+    const a = 0.5 + (k / 64) * 12.1;
+    const d = r * 0.07 * a;
+    e.lineTo(x + Math.cos(a + spin) * d, y + Math.sin(a + spin) * d);
+  }
+  e.stroke();
+  e.restore();
+}
+
 interface FloatingParticle {
   x: number;
   y: number;
@@ -76,6 +118,8 @@ interface FloatingParticle {
  * Anh tao boi scripts/tach_kei.py.
  */
 export type VoiceTone = 'normal' | 'scream' | 'shout';
+/** Bieu cam nhanh (menu, Alt+Shift+1~6). */
+export type QuickAct = 'happy' | 'angry' | 'sneeze' | 'love' | 'dizzy' | 'sleep';
 
 export class KeiRenderer {
   /** Khop noi theo ti le 0-1 tren khung hinh; nhan vat khac ghi de. */
@@ -97,6 +141,25 @@ export class KeiRenderer {
     cheekY: 0.628,
     chin: [0.56, 0.655],
   };
+  /** Nhan vat ghep tu anh: choang thi mat xoay tron oc, bam nut vui thi cuoi tit mat (^^). */
+  protected readonly swirlEyes: boolean = false;
+  /** Cho nuoc ban ra khi hat hoi. */
+  protected get nosePoint(): [number, number] {
+    return [(this.face.cheekL + this.face.cheekR) / 2, this.face.cheekY + 0.005];
+  }
+  protected acting(kind: QuickAct): boolean {
+    return this.act === kind;
+  }
+  /** Dang dien mat choang kieu tron oc. */
+  protected get swirling(): boolean {
+    return this.act === 'dizzy' && (this.swirlEyes || this.emoteDizzy);
+  }
+  /** Choang kieu emote Dizzy cua EmoteLab: xoan trang quay tren con mat, mieng meo, nguoi lac vong tron, khong co sao. */
+  protected get emoteDizzy(): boolean {
+    return this.act === 'dizzy' && Boolean(this.eyeImg?.complete && this.eyeImg.naturalWidth > 0);
+  }
+  /** Dang doi non cau ca (capybara cat qua quyt di). Canh piano thi khong. */
+  public strawHat = false;
   /** Tay dai them (nhan vat co vai cao). */
   protected readonly armExtra: number = 0;
   /** Duong cat duoi cua than, theo chieu cao ban phim tinh tu tam (am = phia tren). */
@@ -125,12 +188,22 @@ export class KeiRenderer {
   protected rage = 0;
   private feeling: VoiceTone = 'normal';
   private feelingUntil = -10000;
+  /** Bieu cam nhanh dang dien. */
+  private act: Exclude<QuickAct, 'angry'> | null = null;
+  private actAt = -10000;
+  private actUntil = -10000;
+  private actFired = false;
   protected hairAng = 0;
   protected hairVel = 0;
   protected frontImg: HTMLImageElement | null = null;
   protected scaredImg: HTMLImageElement | null = null;
   protected eyeMaskImg: HTMLImageElement | null = null;
+  /** Ca hai con mat (phan dam + phan sang), lia cung nhau. Thu muc Kei doi cu khong co. */
+  private eyeImg: HTMLImageElement | null = null;
   protected eyeCanvas: HTMLCanvasElement | null = null;
+  /** Dang duoc vuot ve: do dam cua tim va luc bat dau. */
+  private patGlow = 0;
+  private patSince = -10000;
 
   protected sprites: Record<'idle' | 'blink' | 'shy' | 'happy', HTMLImageElement> | null = null;
   protected lastKeyAt = -10000;
@@ -238,6 +311,8 @@ export class KeiRenderer {
       this.frontImg = mk(keiImageUrl('front'));
       this.parts = { brow: mk(keiImageUrl('brow')), ahoge: mk(keiImageUrl('ahoge')), tuftL: mk(keiImageUrl('tuftL')), tuftR: mk(keiImageUrl('tuftR')) };
       this.eyeMaskImg = mk(keiImageUrl('eyemask'));
+      const eye = keiImageUrl('eye');
+      this.eyeImg = eye ? mk(eye) : null;
     }
     return this.sprites;
   }
@@ -249,6 +324,7 @@ export class KeiRenderer {
     this.scaredImg = null;
     this.parts = null;
     this.eyeMaskImg = null;
+    this.eyeImg = null;
     this.eyeCanvas = null;
   }
 
@@ -309,6 +385,8 @@ export class KeiRenderer {
   ): void {
     if (layout.privacyMode || repeat) return;
     const now = performance.now();
+    // Go phim thi danh thuc; cac bieu cam khac van dien het
+    if (this.act === 'sleep' && now - this.actAt > 1200) this.stopAct();
     this.lastKeyAt = now;
     this.lastKeyGazeAt = now;
     this.lastKeyPtX = pt.x;
@@ -391,7 +469,7 @@ export class KeiRenderer {
     }
   }
 
-  protected spawnParticles(x: number, y: number, count: number, onlyDrop: boolean): void {
+  protected spawnParticles(x: number, y: number, count: number, onlyDrop: boolean, onlyHeart = false): void {
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x: x + (Math.random() - 0.5) * (onlyDrop ? 28 : 48),
@@ -399,7 +477,7 @@ export class KeiRenderer {
         vx: (Math.random() - 0.5) * (onlyDrop ? 2.2 : 0.8),
         vy: -1.1 - Math.random() * 1.2,
         life: 1,
-        kind: onlyDrop ? 'drop' : Math.random() > 0.45 ? 'heart' : 'drop',
+        kind: onlyDrop ? 'drop' : onlyHeart || Math.random() > 0.45 ? 'heart' : 'drop',
       });
     }
   }
@@ -427,7 +505,195 @@ export class KeiRenderer {
     return { open: v > 0.06 ? maxOpen * (0.14 + v * 0.86) : 0, half: minHalf + (maxHalf - minHalf) * v };
   }
 
+  public playAct(kind: QuickAct, ms: number): void {
+    const now = performance.now();
+    this.stopAct();
+    this.feelingUntil = -10000;
+    this.bodyBob = Math.min(1.1, this.bodyBob + 0.7);
+    if (kind === 'angry') {
+      this.feeling = 'shout';
+      this.feelingUntil = now + ms;
+      this.hairVel -= 4;
+      return;
+    }
+    this.act = kind;
+    this.actAt = now;
+    this.actUntil = now + ms;
+    this.actFired = false;
+  }
+
+  public stopAct(): void {
+    if (!this.act) return;
+    if (this.act === 'dizzy') {
+      this.moodTier = 0;
+      this.moodChangedAt = performance.now();
+    }
+    this.act = null;
+    this.blinkUntil = -10000;
+  }
+
+  /** Chay truoc phan tinh net mat: nham mat, nghieng nguoi, hat hoi... */
+  private stepAct(dt: number, now: number, layout: DaFeiYuLayout): void {
+    if (!this.act) return;
+    if (layout.privacyMode || now >= this.actUntil) {
+      this.stopAct();
+      return;
+    }
+    const t = now - this.actAt;
+    const x = this.metrics(layout).charX + this.bodyShiftX;
+    if (this.act === 'dizzy') {
+      this.moodTier = 2;
+      this.moodChangedAt = now;
+      if (this.emoteDizzy) {
+        const a = (t / 1320) * Math.PI * 2;
+        this.bodyTiltVel += Math.sin(a) * 15 * dt;
+        this.bodyBob = 1 - Math.cos(a * 2) * 0.9;
+      } else this.bodyTiltVel += Math.cos(t * 0.0062) * 2.6 * dt;
+    } else if (this.act === 'sleep') {
+      this.moodTier = 0;
+      this.blinkUntil = now + 120;
+      this.bodyTiltVel += Math.sin(t * 0.0017) * 0.7 * dt;
+    } else if (this.act === 'love') {
+      if (Math.random() < dt * 9) this.spawnParticles(x + (Math.random() - 0.5) * 90, 130, 1, false, true);
+    } else if (this.act === 'sneeze') {
+      // Hat hoi: nham mat lay hoi, roi "hat xi" nay manh va van nuoc
+      this.moodTier = 0;
+      if (t < 1300) this.blinkUntil = now + 120;
+      // "Ha..." mieng he dan, "xi!" ha to, roi ngam lai
+      if (t > 180 && t < 980) {
+        this.voiceTarget = t < 560 ? 0.3 : 1;
+        this.voiceAt = now;
+      } else if (t >= 980 && this.voiceAt > this.actAt) this.voiceAt = -10000;
+      if (t > 560 && !this.actFired) {
+        this.actFired = true;
+        this.bodyBob = 1.35;
+        this.hit = 1;
+        this.hairVel += 6;
+        this.bodyTiltVel += 1.1;
+      }
+    }
+  }
+
+  /** Hat xi: giot nuoc ban toe tu mui xuong hai ben, kem hai cum hoi trang. */
+  private renderSneeze(ctx: CanvasRenderingContext2D, t: number, nose: { x: number; y: number }): void {
+    if (t < 0 || t > 950) return;
+    const s = t / 1000;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const side of [-1, 1]) {
+      const p = Math.min(1, t / 620);
+      ctx.globalAlpha = (1 - p) * 0.9;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#8fb8d8';
+      ctx.lineWidth = 2;
+      const px = nose.x + side * (16 + 40 * Math.sqrt(p));
+      const py = nose.y + 10 + 10 * p;
+      const puff = new Path2D();
+      for (const [ox, oy, r] of [[-6, 2, 6], [0, -3, 8], [7, 2, 6]] as const) {
+        puff.moveTo(px + ox + r * (0.6 + p), py + oy);
+        puff.arc(px + ox, py + oy, r * (0.6 + p), 0, Math.PI * 2);
+      }
+      ctx.stroke(puff);
+      ctx.fill(puff);
+    }
+    for (let i = 0; i < 13; i++) {
+      // Moi giot mot goc, toc do, do tre rieng de khong xep thanh vong
+      const r1 = (i * 0.618) % 1;
+      const r2 = (i * 0.381 + 0.17) % 1;
+      const q = s - r2 * 0.09;
+      if (q <= 0) continue;
+      const a = Math.PI * (0.02 + 0.96 * ((i + 0.5) / 13)) + (r1 - 0.5) * 0.3;
+      const k = ((1 - Math.exp(-4 * q)) / 4) * (150 + r1 * 330);
+      const dx = nose.x + Math.cos(a) * k * 1.15;
+      const dy = nose.y + 8 + Math.sin(a) * k * 0.62 + 110 * q * q;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (950 - t) / 350));
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.8 + r2 * 3.2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3f86bd';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#a9e0ff';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Duoc vuot ve: hai tim do nay ra hai ben dau roi bay len, theo emote Pat cua EmoteLab. */
+  private renderPatHearts(ctx: CanvasRenderingContext2D, now: number, layout: DaFeiYuLayout): void {
+    if (this.patGlow < 0.02) return;
+    const g = this.computeGeom(now, layout);
+    const eye = g.spritePointToWorld(...this.anchors.eye);
+    for (const [side, size, lag] of [[-1, 9.5, 0], [1, 12.5, 90]] as const) {
+      const t = now - this.patSince - lag;
+      if (t < 0) continue;
+      const turn = Math.floor(t / 950);
+      const p = (t % 950) / 950;
+      const pop = Math.min(1, p / 0.16);
+      const grow = pop < 1 ? pop * (1.25 - 0.25 * pop) : 1;
+      const wob = Math.sin(turn * 2.4 + side) * 5;
+      ctx.save();
+      ctx.globalAlpha = this.patGlow * Math.min(1, (1 - p) / 0.28);
+      ctx.translate(eye.x + side * (74 + p * 5) + wob, eye.y - 4 - p * 46 - (side > 0 ? 8 : 0));
+      ctx.rotate(side * (0.55 - p * 0.5) + Math.sin(p * 9) * 0.08);
+      ctx.scale(grow * (1 + (1 - pop) * 0.5), grow * (1 - (1 - pop) * 0.35));
+      drawHeart(ctx, size);
+      ctx.restore();
+    }
+  }
+
+  /** Sao xoay quanh dau / chu Z bay len, ve tren cung. */
+  public renderAct(ctx: CanvasRenderingContext2D, now: number, layout: DaFeiYuLayout): void {
+    if (!layout.privacyMode) this.renderPatHearts(ctx, now, layout);
+    if (this.emoteDizzy) return;
+    if (!this.act || this.act === 'love' || this.act === 'happy' || layout.privacyMode) return;
+    const g = this.computeGeom(now, layout);
+    if (this.act === 'sneeze') {
+      this.renderSneeze(ctx, now - this.actAt - 560, g.spritePointToWorld(...this.nosePoint));
+      return;
+    }
+    const top = g.spritePointToWorld(...this.anchors.crown);
+    const t = now - this.actAt;
+    const fade = Math.max(0, Math.min(1, t / 250, (this.actUntil - now) / 350));
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#3a3346';
+    if (this.act === 'dizzy') {
+      for (let i = 0; i < 4; i++) {
+        const a = t * 0.0046 + (i * Math.PI) / 2;
+        const r = 9 + Math.sin(a) * 2.5;
+        ctx.globalAlpha = fade * (0.72 + Math.sin(a) * 0.28);
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const q = a * 0.8 + (k * Math.PI) / 5;
+          const d = k % 2 ? r * 0.48 : r;
+          ctx.lineTo(top.x + Math.cos(a) * 52 + Math.cos(q) * d, top.y + 4 + Math.sin(a) * 13 + Math.sin(q) * d);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#ffd34d';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fill();
+      }
+    } else {
+      ctx.textAlign = 'center';
+      for (let i = 0; i < 3; i++) {
+        const p = (t / 2600 + i / 3) % 1;
+        if (t < 300 + i * 500 && p > t / 2600) continue;
+        ctx.globalAlpha = fade * Math.sin(p * Math.PI);
+        ctx.font = `900 ${Math.round(13 + p * 15)}px "Segoe UI", sans-serif`;
+        const zx = top.x + 50 + p * 26 + Math.sin(p * 7) * 4;
+        const zy = top.y + 42 - p * 58;
+        ctx.lineWidth = 4;
+        ctx.strokeText('Z', zx, zy);
+        ctx.fillStyle = '#bfe0ff';
+        ctx.fillText('Z', zx, zy);
+      }
+    }
+    ctx.restore();
+  }
+
   public update(dt: number, now: number, layout: DaFeiYuLayout): void {
+    this.stepAct(dt, now, layout);
     const feels = (tone: VoiceTone) => (!layout.privacyMode && this.feeling === tone && now < this.feelingUntil ? 1 : 0);
     const ease = (v: number, goal: number) => {
       const next = v + (goal - v) * (1 - Math.exp(-(goal > v ? 30 : 9) * dt));
@@ -515,9 +781,10 @@ export class KeiRenderer {
 
     const metrics = this.metrics(layout);
     const charX = metrics.charX;
-    if (isHappy && Math.random() < 0.06) {
-      this.spawnParticles(charX + this.bodyShiftX, 120, 1, false);
-    } else if (!layout.privacyMode && this.moodTier === 2 && Math.random() < 0.025) {
+    const patted = isHappy && (!this.act || this.act === 'happy');
+    this.patGlow += ((patted ? 1 : 0) - this.patGlow) * (1 - Math.exp(-(patted ? 14 : 7) * dt));
+    if (!patted && this.patGlow < 0.02) this.patSince = now;
+    if (!isHappy && !layout.privacyMode && this.moodTier === 2 && !this.emoteDizzy && Math.random() < 0.025) {
       this.spawnParticles(charX + this.bodyShiftX, 124, 1, false);
     }
 
@@ -805,6 +1072,7 @@ export class KeiRenderer {
   }
 
   public isAnimating(): boolean {
+    if (this.act) return true;
     if (
       Math.abs(this.bodyShiftTarget - this.bodyShiftX) > 0.6 ||
       Math.abs(this.bodyShiftVel) > 2.5
@@ -1047,13 +1315,13 @@ export class KeiRenderer {
     ctx.globalAlpha = 1;
   }
 
-  /** Mieng + long may doi theo cam xuc va nhip bam. */
-  protected drawExpression(
+  /** Mieng hong mem khong vien (kieu EmoteLab): Kei va cac goi co `mouth.style = soft`. */
+  protected drawSoftMouth(
     ctx: CanvasRenderingContext2D,
     mood: 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy' | 'think',
+    x: number,
+    y: number,
   ): void {
-    const x = 112;
-    const y = 169;
     const h = this.hit;
     ctx.save();
     ctx.fillStyle = '#ff9f9f';
@@ -1079,7 +1347,12 @@ export class KeiRenderer {
     }
     const say = this.voiceMouth(13, 4.6, 8);
     if (say) ({ open, half } = say);
-    if (this.fear > 0.5) {
+    if (this.emoteDizzy) {
+      // Mieng meo, hai nua nhap nho so le
+      const q = performance.now() * 0.0095;
+      for (const side of [-1, 1]) ctx.ellipse(x + side * 2.7, y + 4.5 + side * Math.sin(q) * 0.8, 4.6, 6.2 + Math.sin(q + side) * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.fear > 0.5) {
       // Mieng ha run hinh "w" up nguoc
       const w = 4.6 + this.voice * 1.4;
       const t = 6.5 + this.voice * 3.5;
@@ -1112,6 +1385,15 @@ export class KeiRenderer {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /** Mieng + long may doi theo cam xuc va nhip bam. */
+  protected drawExpression(
+    ctx: CanvasRenderingContext2D,
+    mood: 'calm' | 'type' | 'joy' | 'laugh' | 'pet' | 'shy' | 'think',
+  ): void {
+    const h = this.hit;
+    this.drawSoftMouth(ctx, mood, 112, 169);
 
     const brow = this.parts?.brow;
     if (!brow?.complete || brow.naturalWidth <= 0) return;
@@ -1137,20 +1419,36 @@ export class KeiRenderer {
   protected renderLiveEyes(ctx: CanvasRenderingContext2D, gazeX: number, gazeY: number, sparkle = false): void {
     const mask = this.eyeMaskImg;
     if (!mask?.complete || mask.naturalWidth <= 0) return;
-    const c = (this.eyeCanvas ??= Object.assign(document.createElement('canvas'), { width: 448, height: 556 }));
+    const c = (this.eyeCanvas ??= Object.assign(document.createElement('canvas'), { width: 672, height: 834 }));
     const e = c.getContext('2d');
     if (!e) return;
     e.globalCompositeOperation = 'source-over';
     e.setTransform(1, 0, 0, 1, 0, 0);
-    e.clearRect(0, 0, 448, 556);
-    e.setTransform(2, 0, 0, 2, 0, 0);
-    e.fillStyle = '#36beff';
-    for (const x of [82.3, 141.8]) {
-      e.beginPath();
-      e.ellipse(x + gazeX, 158.2 + gazeY - this.hit * 1.6, 12.8 + this.hit * 1.5, 11.4 + this.hit * 1.5, 0, 0, Math.PI * 2);
-      e.fill();
+    e.clearRect(0, 0, 672, 834);
+    e.setTransform(3, 0, 0, 3, 0, 0);
+    const whole = this.eyeImg?.complete && this.eyeImg.naturalWidth > 0 ? this.eyeImg : null;
+    if (whole) {
+      // Ca con mat di chuyen nen lia it hon so voi luc chi phan sang chay trong nen dam
+      gazeX = Math.max(-2.8, Math.min(2.8, gazeX * 0.62));
+      gazeY = Math.max(-1.8, Math.min(1.8, gazeY * 0.5));
+      const s = 1 + this.hit * 0.07;
+      for (const [i, x] of [82.3, 141.8].entries()) {
+        e.save();
+        e.translate(x + gazeX, 158.2 + gazeY - this.hit * 0.8);
+        e.scale(s, s);
+        e.drawImage(whole, i * 448, 0, 448, 1112, i * 112 - x, -158.2, 112, 278);
+        e.restore();
+      }
+    } else {
+      e.fillStyle = '#36beff';
+      for (const x of [82.3, 141.8]) {
+        e.beginPath();
+        e.ellipse(x + gazeX, 158.2 + gazeY - this.hit * 1.6, 12.8 + this.hit * 1.5, 11.4 + this.hit * 1.5, 0, 0, Math.PI * 2);
+        e.fill();
+      }
     }
-    if (sparkle) {
+    if (whole && this.emoteDizzy) for (const x of [82.3, 141.8]) drawEyeSpiral(e, x + gazeX, 153.5 + gazeY, 13.8);
+    if (sparkle && !this.emoteDizzy) {
       const s = 1 + this.hit * 0.25;
       e.fillStyle = '#ffffff';
       for (const x of [82.3, 141.8]) {
@@ -1185,9 +1483,9 @@ export class KeiRenderer {
 
     let exprKey: 'idle' | 'blink' | 'shy' | 'happy' = 'idle';
     if (layout.privacyMode) exprKey = 'blink';
-    else if (isHappy) exprKey = 'blink';
+    else if (isHappy) exprKey = this.swirlEyes && (this.act === 'happy' || this.act === 'love') ? 'happy' : 'blink';
     else if (this.rage > 0.5 || (this.fear > 0.5 && !this.scaredImg)) exprKey = 'idle';
-    else if (this.moodTier === 2) exprKey = 'happy';
+    else if (this.moodTier === 2) exprKey = this.swirling ? 'idle' : 'happy';
     else if (isBlinking) exprKey = 'blink';
     else if (this.moodTier === 1) exprKey = 'shy';
 
@@ -1222,7 +1520,9 @@ export class KeiRenderer {
           : isHappy
             ? 'pet'
             : this.moodTier === 2
-              ? 'laugh'
+              ? this.swirling
+                ? 'shy'
+                : 'laugh'
               : this.moodTier === 1
                 ? 'joy'
                 : now - this.lastKeyAt < 1100
@@ -1365,8 +1665,13 @@ export class KeiRenderer {
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
-      ctx.font = '14px sans-serif';
-      ctx.fillText(p.kind === 'heart' ? '💛' : '⭐', p.x, p.y);
+      if (p.kind === 'heart') {
+        ctx.translate(p.x + 7, p.y - 5);
+        drawHeart(ctx, 9);
+      } else {
+        ctx.font = '14px sans-serif';
+        ctx.fillText('⭐', p.x, p.y);
+      }
       ctx.restore();
     }
   }

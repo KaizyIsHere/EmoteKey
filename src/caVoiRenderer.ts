@@ -9,7 +9,7 @@ import tocR from './assets/ca-voi/ca_voi_tocR.webp';
 import chom from './assets/ca-voi/ca_voi_chom.webp';
 import duoi from './assets/ca-voi/ca_voi_duoi.webp';
 import may from './assets/ca-voi/ca_voi_may.webp';
-import { KeiRenderer } from './keiRenderer';
+import { KeiRenderer, drawEyeSpiral } from './keiRenderer';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
 
 const TAIL_DX = 9;
@@ -38,6 +38,10 @@ export class CaVoiRenderer extends KeiRenderer {
     chin: [0.56, 0.61],
   };
   protected override readonly armExtra: number = 22;
+  protected override readonly swirlEyes: boolean = true;
+  protected override get nosePoint(): [number, number] {
+    return [this.mouth.x / 224, (this.mouth.y - 5) / 278];
+  }
   /** Toc dai xoa hai ben ban phim nen khong cat ngang o mep tren. */
   protected override readonly clipLine: number = 0.3;
   protected readonly sources: Record<'mo' | 'nham' | 'cuoi' | 'truoc' | 'hocmat', string> & { layers: Record<string, string> } = {
@@ -45,12 +49,15 @@ export class CaVoiRenderer extends KeiRenderer {
   };
   protected readonly ink: string = '#17182f';
   protected readonly mouth = { x: 112.6, y: 158, tilt: 0, scale: 1 };
+  /** true: mieng hong mem nhu Kei thay cho mieng net vien. */
+  protected readonly softMouth: boolean = false;
   /** Tam hai dong tu va vach chia trai/phai (toa do sprite 224x278). */
   protected readonly eyes: { readonly L: readonly [number, number]; readonly R: readonly [number, number]; readonly split: number } = {
     L: [88.8, 141], R: [137.6, 141], split: 114,
   };
   private layers: Record<string, HTMLImageElement> | null = null;
   private loaded = false;
+  private irisBox: { dx: number; dy: number; r: number } | null = null;
   private blank: HTMLImageElement | null = null;
 
   protected override metrics(layout: DaFeiYuLayout) {
@@ -68,6 +75,8 @@ export class CaVoiRenderer extends KeiRenderer {
       this.frontImg = mk(this.sources.truoc);
       this.eyeMaskImg = mk(this.sources.hocmat);
       this.layers = Object.fromEntries(Object.entries(this.sources.layers).map(([k, src]) => [k, mk(src)]));
+      // Lop `so`: ca khuon mat khi so, thay cho cach co nho con nguoi
+      this.scaredImg = this.layers.so ?? null;
     }
     // Chua du lop thi chua ve gi, tranh luc mo app thieu dong tu hoac thieu toc.
     if (!this.ready()) {
@@ -89,6 +98,7 @@ export class CaVoiRenderer extends KeiRenderer {
     super.releaseSprites();
     this.layers = null;
     this.loaded = false;
+    this.irisBox = null;
   }
 
   protected override drawBackHair(ctx: CanvasRenderingContext2D): void {
@@ -211,13 +221,19 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.rotate(tilt);
     ctx.scale(scale, scale);
     ctx.translate(-x, -y);
+    if (this.softMouth) {
+      this.drawSoftMouth(ctx, mood, x, y);
+      ctx.restore();
+      if (this.rage > 0.5 || (this.fear > 0.5 && !this.scaredImg)) this.drawFeelingBrows(ctx);
+      return;
+    }
     ctx.strokeStyle = '#5a2f42';
     ctx.lineWidth = 1.35;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (this.drawFeelingMouth(ctx, x, y)) {
       ctx.restore();
-      this.drawFeelingBrows(ctx);
+      if (this.rage > 0.5 || !this.scaredImg) this.drawFeelingBrows(ctx);
       return;
     }
     let open = 0;
@@ -269,6 +285,36 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.restore();
   }
 
+  protected override get emoteDizzy(): boolean {
+    return this.softMouth && this.swirling;
+  }
+
+  protected override get swirling(): boolean {
+    return this.acting('dizzy');
+  }
+
+  /** Do con mat trai trong lop dongtu, de dat xoan oc dung tam va dung co. Lech tinh theo diem `eyeL`. */
+  private measureIris(iris: HTMLImageElement): { dx: number; dy: number; r: number } {
+    const [ex, ey] = this.eyes.L;
+    const c = Object.assign(document.createElement('canvas'), { width: 224, height: 278 });
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return { dx: 0, dy: 0, r: 12 };
+    g.drawImage(iris, 0, 0, 224, 278);
+    const px = g.getImageData(0, 0, 224, 278).data;
+    let [x0, x1, y0, y1] = [224, 0, 278, 0];
+    for (let y = 0; y < 278; y++) {
+      for (let x = 0; x < this.eyes.split; x++) {
+        if (px[(y * 224 + x) * 4 + 3] < 128) continue;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x + 1);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + 1);
+      }
+    }
+    if (x1 <= x0) return { dx: 0, dy: 0, r: 12 };
+    return { dx: (x0 + x1) / 2 - ex, dy: (y0 + y1) / 2 + (y1 - y0) * 0.04 - ey, r: (x1 - x0) * 0.425 };
+  }
+
   protected override renderLiveEyes(ctx: CanvasRenderingContext2D, gazeX: number, gazeY: number, sparkle = false): void {
     const mask = this.eyeMaskImg;
     // Lop saomat: dong tu khong co dom sang, de ngoi sao khong chong len dom cu
@@ -289,6 +335,27 @@ export class CaVoiRenderer extends KeiRenderer {
     e.globalCompositeOperation = 'source-over';
     e.clearRect(0, 0, 672, 834);
     const { split } = this.eyes;
+    if (this.swirling && !this.emoteDizzy) {
+      // Choang: thay dong tu bang hai vong xoay tron oc
+      e.setTransform(3, 0, 0, 3, 0, 0);
+      e.lineCap = 'round';
+      e.strokeStyle = this.ink;
+      e.lineWidth = 2.1;
+      for (const [side, [ex, ey]] of [[1, this.eyes.L], [-1, this.eyes.R]] as const) {
+        const spin = performance.now() * 0.009;
+        e.beginPath();
+        for (let k = 0; k <= 60; k++) {
+          const a = (k / 60) * Math.PI * 5;
+          const r = 0.6 + (k / 60) * 10;
+          e.lineTo(ex + Math.cos(side * (a + spin)) * r, ey + Math.sin(side * (a + spin)) * r);
+        }
+        e.stroke();
+      }
+      e.globalCompositeOperation = 'destination-in';
+      e.drawImage(mask, 0, 0, 224, 278);
+      ctx.drawImage(c, 0, 0, 224, 278);
+      return;
+    }
     for (const [i, [ex, ey]] of [this.eyes.L, this.eyes.R].entries()) {
       e.setTransform(3, 0, 0, 3, 0, 0);
       e.save();
@@ -297,7 +364,10 @@ export class CaVoiRenderer extends KeiRenderer {
       const x0 = i ? split : 0;
       const w = i ? 224 - split : split;
       e.drawImage(iris, x0 * 4, 0, w * 4, 1112, x0 - ex, -ey, w, 278);
-      if (sparkle && !scared && !angry) {
+      if (this.emoteDizzy) {
+        const b = (this.irisBox ??= this.measureIris(iris));
+        drawEyeSpiral(e, b.dx * (i ? -1 : 1), b.dy, b.r);
+      } else if (sparkle && !scared && !angry) {
         e.fillStyle = '#ffffff';
         for (const [px, py, r] of [[0.5, -2.5, 5.6], [4.6, 4.6, 2.6]] as const) {
           e.beginPath();
@@ -339,7 +409,9 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.drawImage(c, 0, 0, 224, 278);
   }
 
-  /** Tay ao xanh than, vien vang va dien ren trang o co tay. */
+  protected readonly longCloth = { sleeve: '#383763', trim: '#e8d3b0' };
+
+  /** Tay ao lien tu vai, vien mau va dien ren trang o co tay. */
   protected override drawSleeve(
     ctx: CanvasRenderingContext2D,
     sx: number,
@@ -380,13 +452,13 @@ export class CaVoiRenderer extends KeiRenderer {
     ctx.quadraticCurveTo(mx - nx * 10, my - ny * 10, sx - nx * r0, sy - ny * r0);
     ctx.arc(sx, sy, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx), true);
     ctx.closePath();
-    ctx.fillStyle = '#383763';
+    ctx.fillStyle = this.longCloth.sleeve;
     ctx.fill();
     ctx.stroke();
     if (wrist > 26) {
       const bx = wx - ux * 9;
       const by = wy - uy * 9;
-      ctx.strokeStyle = '#e8d3b0';
+      ctx.strokeStyle = this.longCloth.trim;
       ctx.lineWidth = 1.5;
       ctx.lineCap = 'butt';
       ctx.beginPath();

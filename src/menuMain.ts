@@ -1,4 +1,4 @@
-import { hasFanPack, hasKei, loadCharacterPacks, normalizeCharacter, type CharacterId } from './character';
+import { characterPack, characterPacks, hasFanPack, hasKei, loadCharacterPacks, normalizeCharacter, reloadCharacterPacks, type CharacterId } from './character';
 import { catAudio } from './audio';
 import { TYPING_PACKS, normalizeTypingPack } from './typingPacks';
 import './style.css';
@@ -801,6 +801,7 @@ function fanCredits(vi: boolean): string[] {
         : 'Teto pack: free fan work, made with AI tools, not affiliated with TWINDRILL. 重音テト © 線 / 小山乃舞世 / TWINDRILL.',
     );
   }
+  for (const p of characterPacks()) if (p.credit) out.push(`${p.name}: ${p.credit}`);
   return out;
 }
 
@@ -3273,11 +3274,11 @@ function syncUI(): void {
   });
   // Khong co thu muc Kei thi chi con rua, khong can muc chon.
   document.querySelector('[data-character="kei"]')?.classList.toggle('hidden', !hasKei());
-  for (const id of ['miku', 'teto']) document.querySelector(`[data-character="${id}"]`)?.classList.toggle('hidden', !hasFanPack(id));
+  syncPackButtons();
   const seg = document.getElementById('character-seg');
   if (seg) {
     const shown = seg.querySelectorAll('.seg-btn:not(.hidden)').length;
-    seg.style.gridTemplateColumns = `repeat(${shown > 5 ? Math.ceil(shown / 2) : shown}, auto)`;
+    seg.style.gridTemplateColumns = `repeat(${shown > 8 ? 4 : shown > 5 ? Math.ceil(shown / 2) : shown}, auto)`;
   }
   const isMeo = normalizeCharacter(settings.character) === 'meo';
   document.getElementById('cat-fur-row')?.classList.toggle('hidden', !isMeo);
@@ -3325,6 +3326,123 @@ function syncUI(): void {
   if (!updateBusy) {
     renderFooterUpdateState();
   }
+}
+
+let packListShown = '';
+let packRemoveArmed = '';
+
+/** Nut cho tung goi da nhap, va nut go khi dang chon goi do. */
+function syncPackButtons(): void {
+  const seg = document.getElementById('character-seg');
+  if (!seg) return;
+  const list = characterPacks();
+  const key = list.map((p) => `${p.id}:${p.name}`).join('|');
+  if (key !== packListShown) {
+    packListShown = key;
+    seg.querySelectorAll('[data-pack]').forEach((el) => el.remove());
+    for (const p of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'seg-btn';
+      btn.dataset.character = p.id;
+      btn.dataset.pack = '';
+      btn.textContent = p.name;
+      btn.title = p.name;
+      seg.append(btn);
+    }
+  }
+  const current = characterPack(normalizeCharacter(settings.character));
+  const btnRemove = document.getElementById('btn-pack-remove');
+  if (!btnRemove) return;
+  btnRemove.classList.toggle('hidden', !current?.removable);
+  if (packRemoveArmed && packRemoveArmed !== current?.id) packRemoveArmed = '';
+  btnRemove.classList.toggle('armed', packRemoveArmed !== '');
+  btnRemove.textContent = t(packRemoveArmed ? 'menu.pack_remove_confirm' : 'menu.pack_remove', { name: current?.name ?? '' });
+}
+
+function showPackStatus(text: string, bad = false): void {
+  const el = document.getElementById('pack-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('bad', bad);
+  el.classList.toggle('hidden', text === '');
+}
+
+/** packs.rs tra loi dang `ma:chi tiet`. */
+function packErrorText(err: unknown): string {
+  const raw = String(err);
+  const at = raw.indexOf(':');
+  const code = at < 0 ? raw : raw.slice(0, at);
+  const detail = at < 0 ? '' : raw.slice(at + 1);
+  const keys: Record<string, string> = {
+    zip: 'menu.pack_err_zip', nopack: 'menu.pack_err_nopack', missing: 'menu.pack_err_missing', image: 'menu.pack_err_image',
+    info: 'menu.pack_err_info', reserved: 'menu.pack_err_reserved', write: 'menu.pack_err_write', dialog: 'menu.pack_err_dialog',
+  };
+  return t(keys[code] ?? 'menu.pack_err_zip', { detail });
+}
+
+type PackImport = { id: string; name: string; updated: boolean };
+
+async function importPack(run: () => Promise<PackImport | null>): Promise<void> {
+  const btnAdd = document.getElementById('btn-pack-add') as HTMLButtonElement | null;
+  if (btnAdd) btnAdd.disabled = true;
+  showPackStatus('');
+  try {
+    const done = await run();
+    if (!done) return;
+    await reloadCharacterPacks(done.id, false);
+    await applySettingsPatch({ character: done.id, catBreed: 'dafeiyu' });
+    showPackStatus(t(done.updated ? 'menu.pack_updated' : 'menu.pack_added', { name: done.name }));
+  } catch (err) {
+    console.warn('Nhap goi khong duoc', err);
+    showPackStatus(packErrorText(err), true);
+  } finally {
+    if (btnAdd) btnAdd.disabled = false;
+  }
+}
+
+async function removeCurrentPack(): Promise<void> {
+  const pack = characterPack(normalizeCharacter(settings.character));
+  if (!pack?.removable) return;
+  showPackStatus('');
+  if (packRemoveArmed !== pack.id) {
+    packRemoveArmed = pack.id;
+    syncPackButtons();
+    window.setTimeout(() => {
+      if (packRemoveArmed !== pack.id) return;
+      packRemoveArmed = '';
+      syncPackButtons();
+    }, 4000);
+    return;
+  }
+  packRemoveArmed = '';
+  try {
+    await invoke('remove_character_pack', { id: pack.id });
+    await reloadCharacterPacks(pack.id, false);
+    await applySettingsPatch({ character: normalizeCharacter(settings.character), catBreed: 'dafeiyu' });
+    showPackStatus(t('menu.pack_removed', { name: pack.name }));
+  } catch (err) {
+    showPackStatus(packErrorText(err), true);
+  }
+}
+
+function bindPackControls(): void {
+  const input = document.getElementById('pack-file') as HTMLInputElement | null;
+  document.getElementById('btn-pack-add')?.addEventListener('click', () => {
+    // Hop chon file cua WebView2 khong mo duoc khi app chay quyen Quan tri, nen de Rust mo hop cua Windows.
+    if (inTauriMode) void importPack(() => invoke<PackImport | null>('pick_character_pack', { title: t('menu.pack_add').replace(/^\+\s*/, '') }));
+    else input?.click();
+  });
+  input?.addEventListener('change', () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    void importPack(async () => {
+      if (file.size > 24 * 1024 * 1024) throw 'zip:size';
+      return invoke<PackImport>('import_character_pack', new Uint8Array(await file.arrayBuffer()));
+    });
+  });
+  document.getElementById('btn-pack-remove')?.addEventListener('click', () => void removeCurrentPack());
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -3696,7 +3814,7 @@ async function bootstrap(): Promise<void> {
       }
 
       const characterAttr = target.dataset.character;
-      if (characterAttr === 'kei' || characterAttr === 'rua' || characterAttr === 'meo' || characterAttr === 'cavoi' || characterAttr === 'claude' || characterAttr === 'miku' || characterAttr === 'teto') {
+      if (characterAttr && normalizeCharacter(characterAttr) === characterAttr) {
         const catBreed =
           characterAttr !== 'meo' ? 'dafeiyu' : settings.character === 'meo' ? settings.catBreed : 'orange-tabby';
         void applySettingsPatch({ character: characterAttr, catBreed });
@@ -4642,6 +4760,8 @@ async function bootstrap(): Promise<void> {
   // Immediately restore remembered tab on first paint to avoid flashing Appearance on recreate
   switchTab(shouldStayOnInteractTab() ? 'interact' : activeTab, false);
 
+  bindPackControls();
+
   let inTauri = true;
   let loadedWardrobeState: WardrobeState | null = null;
   try {
@@ -4704,6 +4824,8 @@ async function bootstrap(): Promise<void> {
     }
     if (ver) {
       currentAppVersion = ver;
+      const verEl = document.getElementById('menu-version');
+      if (verEl) verEl.textContent = `v${ver}`;
     }
     if (cachedUpd) {
       cachedUpdateInfo = cachedUpd;
@@ -5635,6 +5757,10 @@ async function bootstrap(): Promise<void> {
   }
 
   if (!inTauri) return;
+
+  await listen<string>('kuro-packs-changed', (ev) => {
+    void reloadCharacterPacks(ev.payload, false).then(syncUI);
+  });
 
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevWinDisplayId = settings.windowsDisplayId ?? null;

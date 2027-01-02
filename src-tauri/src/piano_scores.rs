@@ -98,6 +98,30 @@ pub fn delete_piano_score(id: &str) -> Result<PianoScoreStore, String> {
     Ok(store)
 }
 
+const MAX_PICKED_SCORE_BYTES: u64 = 8 * 1024 * 1024;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PickedScore {
+    pub name: String,
+    /// Noi dung file, dang base64.
+    pub data: String,
+}
+
+/// Doc ban nhac nguoi dung vua chon; chi nhan .mid, .midi, .json.
+pub fn read_picked_score(path: &std::path::Path) -> Result<PickedScore, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if !["mid", "midi", "json"].contains(&ext.as_str()) {
+        return Err(format!("{name}: .mid / .midi / .json"));
+    }
+    let meta = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
+    if meta.len() > MAX_PICKED_SCORE_BYTES {
+        return Err(format!("{name}: > 8 MB"));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
+    Ok(PickedScore { name, data: encode_base64_std(&bytes) })
+}
+
 fn encode_base64_std(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(((data.len() + 2) / 3) * 4);

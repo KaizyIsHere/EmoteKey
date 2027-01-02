@@ -409,7 +409,7 @@ function makeFallboardLogoTexture(maxAniso: number): THREE.CanvasTexture {
 
   // Crisp recessed dark lacquer bevel shadow so gold lettering pops cleanly at oblique angles
   ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-  ctx.fillText('KuroCat', w * 0.5 + 1.5, h * 0.53 + 2.5);
+  ctx.fillText('EmoteKey', w * 0.5 + 1.5, h * 0.53 + 2.5);
 
   // Brushed 24K Steinway-gold vertical metallic sheen
   const grad = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.84);
@@ -418,7 +418,7 @@ function makeFallboardLogoTexture(maxAniso: number): THREE.CanvasTexture {
   grad.addColorStop(0.78, '#d9a441');
   grad.addColorStop(1, '#f4cf72');
   ctx.fillStyle = grad;
-  ctx.fillText('KuroCat', w * 0.5, h * 0.53);
+  ctx.fillText('EmoteKey', w * 0.5, h * 0.53);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2021,7 +2021,7 @@ export class PianoStage3D {
       this.root.add(cheek);
     }
 
-    // Curved Fallboard behind keys (with golden KUROCAT logo facing -Z toward the cat!)
+    // Curved Fallboard behind keys (with golden EmoteKey logo facing -Z toward the cat!)
     const fallboard = new THREE.Mesh(
       new THREE.BoxGeometry(KEYBED_WIDTH + 0.06, 0.21, 0.08),
       woodGlossMat,

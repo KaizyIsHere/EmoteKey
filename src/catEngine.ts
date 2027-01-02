@@ -23,13 +23,15 @@ import { catAudio, sampleTailYowlMouth } from './audio';
 import { t } from './i18n';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
-import { KeiRenderer, type VoiceTone } from './keiRenderer';
+import { KeiRenderer, type QuickAct, type VoiceTone } from './keiRenderer';
 import { RuaRenderer } from './ruaRenderer';
+import { CapyRenderer, FoxRenderer, PenguinRenderer } from './thuRenderer';
+import { RabbitRenderer } from './longLanhRenderer';
 import { CaVoiRenderer } from './caVoiRenderer';
 import { ClaudeRenderer } from './claudeRenderer';
-import { MikuRenderer, TetoRenderer } from './vocaloidRenderer';
+import { createPackRenderer } from './vocaloidRenderer';
 
-import { normalizeCharacter, type CharacterId } from './character';
+import { characterPack, normalizeCharacter, packVersion, type CharacterId } from './character';
 import { AnimeChibi2DRenderer } from './animeChibi2dRenderer';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
@@ -459,6 +461,7 @@ export class KuroCatEngine {
   private embedded = false;
   private allowDeepSleepFreeze = true;
   private characterId: CharacterId = 'rua';
+  private characterVersion = 0;
   private dafeiyu: KeiRenderer = new RuaRenderer();
   private readonly animeChibi = new AnimeChibi2DRenderer();
   private readonly plazaSprite2d = new PlazaSprite2DRenderer();
@@ -488,13 +491,17 @@ export class KuroCatEngine {
 
   public setCharacter(raw: CharacterId): void {
     const id = normalizeCharacter(raw);
-    if (id === this.characterId) return;
+    const version = packVersion(id);
+    if (id === this.characterId && version === this.characterVersion) return;
     this.dafeiyu.releaseSprites();
     this.characterId = id;
+    this.characterVersion = version;
     const kinds: Partial<Record<CharacterId, new () => KeiRenderer>> = {
-      kei: KeiRenderer, cavoi: CaVoiRenderer, claude: ClaudeRenderer, miku: MikuRenderer, teto: TetoRenderer,
+      kei: KeiRenderer, cavoi: CaVoiRenderer, claude: ClaudeRenderer,
+      capy: CapyRenderer, cao: FoxRenderer, canhcut: PenguinRenderer, tho: RabbitRenderer,
     };
-    this.dafeiyu = new (kinds[id] ?? RuaRenderer)();
+    const pack = characterPack(id);
+    this.dafeiyu = pack ? createPackRenderer(pack) : new (kinds[id] ?? RuaRenderer)();
     this.wakeAction();
   }
 
@@ -2736,6 +2743,8 @@ export class KuroCatEngine {
   private petStrokeCount = 0;
   private lastPetMoveAt = -10000;
   private petEnergy = 0;
+  /** Giu mat vui den luc nay (nut bieu cam nhanh). */
+  private happyUntil = -10000;
   private squintAmount = 0;
   private earTwitchLeft = 0;
   private earTwitchRight = 0;
@@ -3871,7 +3880,7 @@ export class KuroCatEngine {
       this.wakeCat(now, 'gentle');
       this.petEnergy = 0;
       this.squashSpring.kick(-1.5);
-      this.activeAnimeRenderer().onPrivacyTyping();
+      this.quickAct('angry', 2600);
       this.wakeAction(now);
       return;
     }
@@ -3905,6 +3914,11 @@ export class KuroCatEngine {
   public triggerSleepDemo(): void {
     const now = performance.now();
     this.wakeAction(now);
+    if (this.isAnimeSprite2DBreed()) {
+      this.petEnergy = 0;
+      this.quickAct('sleep', 7000);
+      return;
+    }
     this.isCross = false;
     this.annoy = 0;
     this.curiousUntil = -10000;
@@ -3923,11 +3937,26 @@ export class KuroCatEngine {
     this.annoy = 0;
     this.curiousUntil = -10000;
     this.petEnergy = Math.max(this.petEnergy, Math.min(3.5, 0.8 + durationMs / 1000));
+    if (this.isAnimeSprite2DBreed()) {
+      this.quickAct('happy', durationMs);
+      this.happyUntil = now + durationMs;
+    }
+    this.wakeAction(now);
+  }
+
+  /** Bieu cam nhanh cho nhan vat khong phai meo. */
+  private quickAct(kind: QuickAct, ms: number): void {
+    if (kind !== 'love') this.happyUntil = -10000;
+    const r = this.activeAnimeRenderer();
+    if (r instanceof KeiRenderer) r.playAct(kind, ms);
+    else r.onPrivacyTyping();
   }
 
   /** AI Companion trigger: gently wakes up the cat from sleep and clears transient expressions. */
   public triggerWakeDemo(): void {
     const now = performance.now();
+    this.happyUntil = -10000;
+    this.dafeiyu.stopAct();
     this.wakeCat(now, 'gentle');
     this.wakeAt = -10000;
     this.isCross = false;
@@ -4057,8 +4086,18 @@ export class KuroCatEngine {
 
   /** Interactive dizzy trigger: spinning spiral eyes + orbiting golden stars + wobbly head! */
   public triggerDizzyDemo(durationMs = 3800): void {
-    if (this.isAnimeSprite2DBreed() || this.privacyMode) return;
+    if (this.privacyMode) return;
     const now = performance.now();
+    if (this.isAnimeSprite2DBreed()) {
+      this.petEnergy = 0;
+      this.quickAct('dizzy', durationMs);
+      if (now - this.lastDizzySfxAt > 2400) {
+        this.lastDizzySfxAt = now;
+        catAudio.playDizzy();
+      }
+      this.wakeAction(now);
+      return;
+    }
     this.wakeCat(now, 'gentle');
     this.wakeAt = -10000;
     this.isCross = false;
@@ -4095,7 +4134,10 @@ export class KuroCatEngine {
   public triggerBoopDemo(): void {
     if (this.privacyMode) return;
     if (this.isAnimeSprite2DBreed()) {
-      this.triggerHappyDemo(1200);
+      this.petEnergy = 0;
+      this.quickAct('sneeze', 2000);
+      catAudio.playBoopSneeze();
+      this.wakeAction(performance.now());
       this.squashSpring.kick(-1.3);
       return;
     }
@@ -4137,6 +4179,7 @@ export class KuroCatEngine {
     if (this.privacyMode) return;
     if (this.isAnimeSprite2DBreed()) {
       this.triggerHappyDemo(durationMs);
+      this.quickAct('love', durationMs);
       return;
     }
     const now = performance.now();
@@ -5955,6 +5998,10 @@ export class KuroCatEngine {
     this.headTilt = this.headTiltSpring.step(desiredHeadTilt, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
+    if (now < this.happyUntil) {
+      if (this.privacyMode || !this.isAnimeSprite2DBreed()) this.happyUntil = -10000;
+      else this.petEnergy = Math.max(this.petEnergy, 0.6);
+    }
     this.lastDt = dt;
     const lampCozySquint2D =
       this.lampPullMode === 'on' && this.lampPullElapsed >= 0.78 && this.lampPullElapsed <= 1.28;
@@ -6842,6 +6889,7 @@ export class KuroCatEngine {
         // Layer 1: Sailboat + water stays visible even in privacy mode (zero keyboard flash!)
         this.fishing2dHook.drawBackground(dfRc);
         // Layer 2: Full anime sprite (closes eyes & covers face with chibi hands if privacyMode!)
+        this.dafeiyu.strawHat = !this.fishing2dHook.drawPrivacyForeground;
         anime.renderFishingBody(
           ctx,
           now,
@@ -6919,6 +6967,7 @@ export class KuroCatEngine {
           ctx.globalAlpha = Math.max(0, 1 - peekP * 3.0);
         }
         anime.renderForeground(ctx, this.lastDt, now, layout);
+        if (anime instanceof KeiRenderer) anime.renderAct(ctx, now, layout);
         if (this.treatPopScale > 0.01) {
           this.drawTreatStick2D(ctx);
         }

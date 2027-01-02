@@ -1798,7 +1798,7 @@ export class PianoStage2D {
     ctx.fillStyle = pal.feltColor;
     ctx.fillRect(b.cx - b.innerBotHalfW - 1, b.keyBotY - 0.5, (b.innerBotHalfW + 1) * 2, 3.8);
 
-    // 6) Viewer-Side Glossy Sloped Fallboard / Nameboard (below keys, featuring golden KUROCAT logo!)
+    // 6) Viewer-Side Glossy Sloped Fallboard / Nameboard (below keys, featuring golden EmoteKey logo!)
     const fallTopY = b.keyBotY + 3.0;
     const fallHalfWTop = b.innerBotHalfW + 10;
     const fallHalfWBot = b.botHalfW - 2;
@@ -1837,12 +1837,12 @@ export class PianoStage2D {
       ctx.fill();
     }
 
-    // Classic golden brass nameplate "KuroCat" centered on the fallboard
+    // Classic golden brass nameplate "EmoteKey" centered on the fallboard
     ctx.fillStyle = pal.logoColor;
     ctx.font = '700 9px Georgia, "Times New Roman", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('K u r o C a t', b.cx, (fallTopY + b.fallBotY) * 0.5 + 0.5);
+    ctx.fillText('E m o t e K e y', b.cx, (fallTopY + b.fallBotY) * 0.5 + 0.5);
 
     // 7) Grand Piano Front Apron / Curved Rim (viewer-facing lower body + inlaid gold trim!)
     const apronGrad = ctx.createLinearGradient(0, b.fallBotY, 0, b.apronBotY);

@@ -23,6 +23,7 @@ mod mac_modifier_mapping;
 mod macos_window;
 mod mcp;
 mod obs;
+mod packs;
 #[cfg(windows)]
 mod panel;
 mod piano_history;
@@ -2176,15 +2177,112 @@ fn load_kei_image(part: String) -> Result<tauri::ipc::Response, String> {
 }
 
 #[tauri::command]
-fn has_fan_pack(id: String) -> bool {
-    config::has_fan_pack(&id)
+fn list_character_packs() -> Vec<packs::PackInfo> {
+    packs::list()
 }
 
 #[tauri::command]
-fn load_fan_image(id: String, part: String) -> Result<tauri::ipc::Response, String> {
-    config::load_fan_image(&id, &part)
+fn load_pack_image(id: String, part: String) -> Result<tauri::ipc::Response, String> {
+    packs::load_image(&id, &part)
         .map(tauri::ipc::Response::new)
         .ok_or_else(|| "missing character image".to_string())
+}
+
+/// Bao cho cua so nhan vat, menu va nguon OBS doc lai danh sach goi.
+fn announce_packs_changed(app: &AppHandle, id: &str) {
+    let _ = app.emit("kuro-packs-changed", id);
+    obs::broadcast_raw("packs", &serde_json::json!({ "id": id }).to_string());
+}
+
+/// Menu gui nguyen file zip (dang byte) len; moi kiem tra nam trong packs.rs.
+#[tauri::command]
+async fn import_character_pack(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<packs::ImportResult, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(raw) => raw.clone(),
+        tauri::ipc::InvokeBody::Json(json) => {
+            serde_json::from_value::<Vec<u8>>(json.clone()).map_err(|_| "zip:read".to_string())?
+        }
+    };
+    let done = tauri::async_runtime::spawn_blocking(move || packs::import(&bytes))
+        .await
+        .map_err(|e| format!("write:{e}"))??;
+    announce_packs_changed(&app, &done.id);
+    Ok(done)
+}
+
+/// Mo hop chon file cua Windows, gan voi cua so dang goi. None = nguoi dung bam Huy.
+async fn pick_app_file(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    title: String,
+    exts: &'static [&'static str],
+) -> Result<Option<std::path::PathBuf>, String> {
+    #[cfg(windows)]
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let owner = {
+        let _ = window;
+        0isize
+    };
+    // Hop chon file lay tieu diem: giu menu mo cho toi khi chon xong.
+    let keep = |on: bool| app.state::<AppState>().wardrobe_keep_open.store(on, Ordering::Release);
+    keep(true);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        // Luong rieng, chua ai khoi tao COM: hop chon file can vay.
+        std::thread::spawn(move || skills_file::pick_app_file(&title, exts, owner))
+            .join()
+            .unwrap_or_else(|_| Err("dialog".into()))
+    })
+    .await;
+    keep(false);
+    picked
+        .map_err(|e| format!("dialog:{e}"))?
+        .map_err(|e| format!("dialog:{e}"))
+}
+
+/// Chon ban nhac .mid/.midi/.json cho phong piano. Tra ve null khi nguoi dung bam Huy.
+#[tauri::command]
+async fn pick_piano_score(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    title: String,
+) -> Result<Option<piano_scores::PickedScore>, String> {
+    let Some(path) = pick_app_file(&app, &window, title, &["mid", "midi", "json"]).await? else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || piano_scores::read_picked_score(&path).map(Some))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Chon file zip roi nhap goi nhan vat. Tra ve null khi nguoi dung bam Huy.
+#[tauri::command]
+async fn pick_character_pack(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    title: String,
+) -> Result<Option<packs::ImportResult>, String> {
+    let Some(path) = pick_app_file(&app, &window, title, &["zip"]).await? else {
+        return Ok(None);
+    };
+    let done = tauri::async_runtime::spawn_blocking(move || packs::import_file(&path))
+        .await
+        .map_err(|e| format!("write:{e}"))??;
+    announce_packs_changed(&app, &done.id);
+    Ok(Some(done))
+}
+
+#[tauri::command]
+async fn remove_character_pack(app: AppHandle, id: String) -> Result<(), String> {
+    let gone = id.clone();
+    tauri::async_runtime::spawn_blocking(move || packs::remove(&gone))
+        .await
+        .map_err(|e| format!("write:{e}"))??;
+    announce_packs_changed(&app, &id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -14891,8 +14989,12 @@ pub fn run() {
             obs::load_local_whale_avatar,
             has_kei_pack,
             load_kei_image,
-            has_fan_pack,
-            load_fan_image,
+            list_character_packs,
+            load_pack_image,
+            import_character_pack,
+            pick_character_pack,
+            pick_piano_score,
+            remove_character_pack,
             get_settings,
             trackpad_unavailable,
             get_resolved_locale,

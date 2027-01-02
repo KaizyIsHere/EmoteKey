@@ -1,4 +1,4 @@
-import { loadCharacterPacks, normalizeCharacter } from './character';
+import { loadCharacterPacks, normalizeCharacter, reloadCharacterPacks } from './character';
 import type { PadPoint } from './trackpad';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -1701,6 +1701,13 @@ function connectStream(): void {
         if (savedColor) activeChromaColor = savedColor;
       }
       applyState();
+    } catch {}
+  });
+
+  es.addEventListener('packs', (ev) => {
+    try {
+      const { id } = JSON.parse((ev as MessageEvent).data) as { id: string };
+      void reloadCharacterPacks(id).then(applyState);
     } catch {}
   });
 

@@ -1,5 +1,5 @@
 import type { VoiceTone } from './keiRenderer';
-import { loadCharacterPacks, normalizeCharacter, type CharacterId } from './character';
+import { loadCharacterPacks, normalizeCharacter, reloadCharacterPacks, type CharacterId } from './character';
 import './pet.css';
 import { applyUiTheme } from './uiTheme';
 import { copyTextToClipboard as copyPlainTextToClipboard } from './clipboardText';
@@ -8018,7 +8018,7 @@ function syncEngine3DState(): void {
 function currentCharacter(): CharacterId {
   // Xem thu tren trinh duyet: them ?nv=rua vao dia chi
   const nv = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('nv') : null;
-  if (nv === 'rua' || nv === 'cavoi' || nv === 'claude' || nv === 'miku' || nv === 'teto') return nv;
+  if (nv) return normalizeCharacter(nv);
   return normalizeCharacter(settings.character);
 }
 
@@ -10691,6 +10691,10 @@ async function bootstrap(): Promise<void> {
     });
   }
   };
+
+  await listen<string>('kuro-packs-changed', (ev) => {
+    void reloadCharacterPacks(ev.payload).then(syncEngine2DState);
+  });
 
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevLock = lastKnownLockState;

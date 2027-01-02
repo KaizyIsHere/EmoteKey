@@ -1,3 +1,4 @@
+import { pickScoreFile } from './pickScoreFile';
 import { copyTextToClipboard as copyPlainTextToClipboard } from '../clipboardText';
 import { getActiveLocale, onLocaleChange } from '../i18n';
 import {
@@ -6394,7 +6395,13 @@ export class DesktopPianoController {
           `<span class="kc-piano-file-drop-sub">${pt('fileDropSub', loc)}</span>`;
         dropBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          this.fileInputEl?.click();
+          void pickScoreFile(pt('fileDropTitle', curLocale()), this.fileInputEl)
+            .then((file) => file && this.importScoreFile(file))
+            .catch((err) => {
+              this.importHintText = String(err);
+              this.importHintIsErr = true;
+              if (this.menuOpen) this.renderPopover();
+            });
         });
         dropBtn.addEventListener('dragenter', (ev) => {
           ev.preventDefault();

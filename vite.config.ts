@@ -9,13 +9,27 @@ const NOT_IN_KEI =
 export default defineConfig({
   plugins: [
     {
-      // Chi cho may chu thu: hinh Kei va goi fan nam ngoai ma nguon, app that doc bang Rust (config.rs).
+      // Chi cho may chu thu: hinh Kei va goi fan nam ngoai ma nguon, app that doc bang Rust (config.rs, packs.rs).
       name: 'kei-dev',
       configureServer(server) {
         server.middlewares.use('/nhan-vat/', (req, res, next) => {
-          const m = /^\/(kei|miku|teto)\/(\1_\w+\.webp)$/.exec((req.url ?? '').split('?')[0]);
-          const file = m ? path.resolve(__dirname, '../nhan-vat', m[1], m[2]) : '';
-          if (!file || !fs.existsSync(file)) return next();
+          const url = (req.url ?? '').split('?')[0];
+          const roots = ['../nhan-vat', '../nhan-vat-thu'].map((d) => path.resolve(__dirname, d)).filter((d) => fs.existsSync(d));
+          if (url === '/danh-sach.json') {
+            const list = roots.flatMap((root) =>
+              fs.readdirSync(root).flatMap((id) => {
+                const info = path.join(root, id, 'nhan-vat.json');
+                const parts = fs.readdirSync(path.join(root, id)).flatMap((f) => (f.startsWith(`${id}_`) && f.endsWith('.webp') ? [f.slice(id.length + 1, -5)] : []));
+                if (fs.existsSync(info)) return [{ credit: '', removable: true, parts, ...JSON.parse(fs.readFileSync(info, 'utf8')) }];
+                return id === 'miku' || id === 'teto' ? [{ id, name: id[0].toUpperCase() + id.slice(1), credit: '', removable: false, parts, rig: null }] : [];
+              }),
+            );
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify(list));
+          }
+          const m = /^\/([a-z0-9-]+)\/(\1_\w+\.webp)$/.exec(url);
+          const file = m ? roots.map((root) => path.join(root, m[1], m[2])).find((f) => fs.existsSync(f)) : '';
+          if (!file) return next();
           res.setHeader('Content-Type', 'image/webp');
           res.end(fs.readFileSync(file));
         });
